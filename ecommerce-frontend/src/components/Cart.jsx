@@ -1,0 +1,125 @@
+import { useState } from 'react';
+import { useCart } from '../context/CartContext';
+import { useAuth } from '../context/AuthContext';
+
+const CHECKOUT_URL = 'http://localhost:3000/api/checkout/create-session';
+
+function Cart({ isOpen, onClose, onRequireLogin }) {
+  const { items, removeFromCart, updateQuantity, totalPrice, clearCart } = useCart();
+  const { isAuthenticated, getAuthHeader } = useAuth();
+  const [paying, setPaying] = useState(false);
+  const [checkoutError, setCheckoutError] = useState('');
+
+  if (!isOpen) return null;
+
+  async function handleCheckout() {
+    setCheckoutError('');
+
+    // Il faut être connecté pour payer
+    if (!isAuthenticated) {
+      onClose();
+      onRequireLogin();
+      return;
+    }
+
+    try {
+      setPaying(true);
+
+      // On envoie seulement les id et les quantités : le backend relit les vrais prix dans la DB
+      const response = await fetch(CHECKOUT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+        body: JSON.stringify({
+          items: items.map((item) => ({ id: item.id, quantity: item.quantity })),
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Erreur lors du paiement');
+      }
+
+      // Rediriger vers la page de paiement hébergée par Stripe
+      window.location.href = data.url;
+    } catch (err) {
+      setCheckoutError(err.message);
+      setPaying(false);
+    }
+  }
+
+  return (
+    <div className="cart-overlay" onClick={onClose}>
+      <div className="cart-panel" onClick={(e) => e.stopPropagation()}>
+        <div className="cart-header">
+          <h2>Mon panier</h2>
+          <button className="close-btn" onClick={onClose}>×</button>
+        </div>
+
+        {items.length === 0 ? (
+          <p className="cart-empty">Ton panier est vide.</p>
+        ) : (
+          <>
+            <div className="cart-items">
+              {items.map((item) => (
+                <div key={item.id} className="cart-item">
+                  <div className="cart-item-info">
+                    <h4>{item.name}</h4>
+                    <span className="cart-item-price">
+                      {Number(item.price).toFixed(2)} $
+                    </span>
+                  </div>
+
+                  <div className="cart-item-controls">
+                    <button
+                      onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                    >
+                      −
+                    </button>
+                    <span>{item.quantity}</span>
+                    <button
+                      onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                    >
+                      +
+                    </button>
+                  </div>
+
+                  <button
+                    className="remove-btn"
+                    onClick={() => removeFromCart(item.id)}
+                  >
+                    Retirer
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="cart-footer">
+              <div className="cart-total">
+                <span>Total</span>
+                <span>{totalPrice.toFixed(2)} $</span>
+              </div>
+              <button className="clear-btn" onClick={clearCart}>
+                Vider le panier
+              </button>
+              {checkoutError && <p className="auth-error">{checkoutError}</p>}
+              <button
+                className="checkout-btn"
+                onClick={handleCheckout}
+                disabled={paying}
+              >
+                {paying
+                  ? 'Redirection vers Stripe...'
+                  : isAuthenticated
+                  ? 'Passer à la caisse'
+                  : 'Connecte-toi pour payer'}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default Cart;
