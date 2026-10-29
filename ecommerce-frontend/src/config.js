@@ -1,5 +1,5 @@
 // Adresse de ton backend. Quand tu déploieras le site, tu changeras seulement cette ligne.
-export const API_ORIGIN = 'http://localhost:3000';
+export const API_ORIGIN = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
 // Transforme l'adresse d'une image enregistrée en base en adresse utilisable dans <img src="...">
 // - "/uploads/abc.png"      -> "http://localhost:3000/uploads/abc.png" (image envoyée sur notre serveur)

@@ -14,7 +14,9 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 // Middlewares
-app.use(cors()); // Permet au frontend (autre port/domaine) d'appeler cette API
+// N'autorise que ton site (adresse(s) séparée(s) par des virgules dans FRONTEND_URL)
+const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173').split(',');
+app.use(cors({ origin: allowedOrigins }));
 app.use(express.json()); // Parse le JSON envoyé dans le body des requêtes
 
 // Route de test pour vérifier que le serveur tourne

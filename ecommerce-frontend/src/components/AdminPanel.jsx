@@ -2,8 +2,8 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { API_ORIGIN, imageSrc } from '../config';
 
-const PRODUCTS_URL = 'http://localhost:3000/api/products';
-const ADMIN_ORDERS_URL = 'http://localhost:3000/api/admin/orders';
+const PRODUCTS_URL = `${API_ORIGIN}/api/products`;
+const ADMIN_ORDERS_URL = `${API_ORIGIN}/api/admin/orders`;
 
 const UPLOAD_URL = `${API_ORIGIN}/api/uploads`;
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 5 Mo (le backend vérifie aussi)

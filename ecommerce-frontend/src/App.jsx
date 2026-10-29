@@ -6,11 +6,12 @@ import OrdersModal from './components/OrdersModal';
 import AdminPanel from './components/AdminPanel';
 import { useCart } from './context/CartContext';
 import { useAuth } from './context/AuthContext';
+import { API_ORIGIN } from './config';
 import './App.css';
 
 // L'URL de ton backend Express (celui qu'on a construit avant)
-const API_URL = 'http://localhost:3000/api/products';
-const CONFIRM_URL = 'http://localhost:3000/api/checkout/confirm';
+const API_URL = `${API_ORIGIN}/api/products`;
+const CONFIRM_URL = `${API_ORIGIN}/api/checkout/confirm`;
 
 function App() {
   const [products, setProducts] = useState([]);

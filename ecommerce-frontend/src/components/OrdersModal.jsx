@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { API_ORIGIN } from '../config';
 
-const ORDERS_URL = 'http://localhost:3000/api/orders';
+const ORDERS_URL = `${API_ORIGIN}/api/orders`;
 
 function OrdersModal({ isOpen, onClose }) {
   const [orders, setOrders] = useState([]);

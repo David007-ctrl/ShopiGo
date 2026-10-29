@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
+import { API_ORIGIN } from '../config';
 
-const CHECKOUT_URL = 'http://localhost:3000/api/checkout/create-session';
+const CHECKOUT_URL = `${API_ORIGIN}/api/checkout/create-session`;
 
 function Cart({ isOpen, onClose, onRequireLogin }) {
   const { items, removeFromCart, updateQuantity, totalPrice, clearCart } = useCart();

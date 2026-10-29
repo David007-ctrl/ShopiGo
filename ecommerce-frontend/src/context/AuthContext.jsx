@@ -1,8 +1,9 @@
 import { createContext, useContext, useState, useEffect } from 'react';
+import { API_ORIGIN } from '../config';
 
 const AuthContext = createContext();
 
-const API_URL = 'http://localhost:3000/api/auth';
+const API_URL = `${API_ORIGIN}/api/auth`;
 const TOKEN_KEY = 'ecommerce_token';
 
 export function AuthProvider({ children }) {
