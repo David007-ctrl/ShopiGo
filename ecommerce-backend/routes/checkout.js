@@ -116,7 +116,7 @@ router.post('/create-session', authenticateToken, async (req, res) => {
       const orderResult = await client.query(
         `INSERT INTO orders (user_id, stripe_session_id, status, total)
          VALUES ($1, $2, 'pending', $3) RETURNING id`,
-                [req.user.userId, session.id, 'pending', orderTotal.toFixed(2)]
+                [req.user.userId, session.id, orderTotal.toFixed(2)]
       );
       const orderId = orderResult.rows[0].id;
 
