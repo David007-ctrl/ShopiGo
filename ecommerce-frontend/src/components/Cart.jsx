@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
-import { API_ORIGIN } from '../config';
+import { API_ORIGIN, TAXES_ENABLED } from '../config';
 
 const CHECKOUT_URL = `${API_ORIGIN}/api/checkout/create-session`;
 
@@ -12,6 +12,10 @@ function Cart({ isOpen, onClose, onRequireLogin }) {
   const [checkoutError, setCheckoutError] = useState('');
 
   if (!isOpen) return null;
+
+  const tps = TAXES_ENABLED ? Math.round(totalPrice * 100 * 0.05) / 100 : 0;
+  const tvq = TAXES_ENABLED ? Math.round(totalPrice * 100 * 0.09975) / 100 : 0;
+  const grandTotal = totalPrice + tps + tvq;
 
   async function handleCheckout() {
     setCheckoutError('');
@@ -96,9 +100,25 @@ function Cart({ isOpen, onClose, onRequireLogin }) {
             </div>
 
             <div className="cart-footer">
+              {TAXES_ENABLED && (
+                <>
+                  <div className="cart-total">
+                    <span>Sous-total</span>
+                    <span>{totalPrice.toFixed(2)} $</span>
+                  </div>
+                  <div className="cart-total">
+                    <span>TPS (5 %)</span>
+                    <span>{tps.toFixed(2)} $</span>
+                  </div>
+                  <div className="cart-total">
+                    <span>TVQ (9,975 %)</span>
+                    <span>{tvq.toFixed(2)} $</span>
+                  </div>
+                </>
+              )}
               <div className="cart-total">
                 <span>Total</span>
-                <span>{totalPrice.toFixed(2)} $</span>
+                <span>{grandTotal.toFixed(2)} $</span>
               </div>
               <button className="clear-btn" onClick={clearCart}>
                 Vider le panier

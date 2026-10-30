@@ -14,6 +14,10 @@ if (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_SECRET_KEY.startsWith(
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
 
+const TAXES_ENABLED = process.env.TAXES_ENABLED === 'true';
+const TPS_RATE = 0.05;
+const TVQ_RATE = 0.09975;
+
 // POST /api/checkout/create-session
 // Le frontend envoie seulement { items: [{ id, quantity }] }.
 // Les PRIX sont relus dans la base de données : on ne fait jamais confiance au prix envoyé par le navigateur.
@@ -66,6 +70,35 @@ router.post('/create-session', authenticateToken, async (req, res) => {
       orderLines.push({ productId: product.id, name: product.name, price: unitPrice, quantity: item.quantity });
     }
 
+        // Taxes (TPS + TVQ), calculées sur le sous-total avant taxes
+    let orderTotal = total;
+    if (TAXES_ENABLED) {
+      const subtotalCents = Math.round(total * 100);
+      const tpsCents = Math.round(subtotalCents * TPS_RATE);
+      const tvqCents = Math.round(subtotalCents * TVQ_RATE);
+
+      lineItems.push(
+        {
+          quantity: 1,
+          price_data: {
+            currency: 'cad',
+            product_data: { name: 'TPS (5 %)' },
+            unit_amount: tpsCents,
+          },
+        },
+        {
+          quantity: 1,
+          price_data: {
+            currency: 'cad',
+            product_data: { name: 'TVQ (9,975 %)' },
+            unit_amount: tvqCents,
+          },
+        }
+      );
+
+      orderTotal = (subtotalCents + tpsCents + tvqCents) / 100;
+    }
+
     // Créer la session de paiement chez Stripe (page de paiement hébergée par Stripe)
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
@@ -83,7 +116,7 @@ router.post('/create-session', authenticateToken, async (req, res) => {
       const orderResult = await client.query(
         `INSERT INTO orders (user_id, stripe_session_id, status, total)
          VALUES ($1, $2, 'pending', $3) RETURNING id`,
-        [req.user.userId, session.id, total.toFixed(2)]
+                [req.user.userId, session.id, 'pending', orderTotal.toFixed(2)]
       );
       const orderId = orderResult.rows[0].id;
 
