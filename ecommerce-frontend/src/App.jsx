@@ -106,7 +106,7 @@ function App() {
     <div className="app">
       <header className="header">
         <div className="header-top">
-          <h1>Ma Boutique</h1>
+          <h1>ShopiGo</h1>
           <div className="header-actions">
             {isAuthenticated ? (
               <div className="user-menu">
