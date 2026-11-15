@@ -4,27 +4,32 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
+import { v2 as cloudinary } from 'cloudinary';
 import authenticateToken from '../middleware/auth.js';
 import requireAdmin from '../middleware/requireAdmin.js';
 
 const router = express.Router();
 
-// Dossier où les images sont enregistrées : ecommerce-backend/uploads
+// Ancien dossier local : gardé seulement pour que server.js continue de fonctionner
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const UPLOAD_DIR = path.join(__dirname, '..', 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
+// Connexion à Cloudinary (les 3 valeurs viennent des variables d'environnement)
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+});
+
 const MAX_SIZE = 5 * 1024 * 1024; // 5 Mo
 
-// memoryStorage : le fichier arrive d'abord en mémoire, on le vérifie, PUIS seulement on l'écrit sur le disque.
-// Comme ça, un fichier refusé n'est jamais enregistré.
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_SIZE, files: 1 },
 }).single('image'); // le champ du formulaire doit s'appeler "image"
 
 // Regarde les premiers octets du fichier (la "signature") pour savoir ce que c'est VRAIMENT.
-// Le nom du fichier et le type annoncé par le navigateur peuvent être falsifiés, pas la signature.
 function detectImageExtension(buffer) {
   if (buffer.length < 12) return null;
   if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'jpg';
@@ -34,8 +39,22 @@ function detectImageExtension(buffer) {
   return null; // SVG volontairement refusé : il peut contenir du code exécutable
 }
 
+// Envoie l'image (en mémoire) à Cloudinary et renvoie son adresse permanente
+function uploadToCloudinary(buffer) {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: 'shopigo',
+        public_id: crypto.randomUUID(), // nom au hasard, jamais celui de l'utilisateur
+        resource_type: 'image',
+      },
+      (error, result) => (error ? reject(error) : resolve(result))
+    );
+    stream.end(buffer);
+  });
+}
+
 // POST /api/uploads - Envoyer une image (ADMIN seulement)
-// L'authentification passe AVANT multer : un inconnu ne peut pas nous faire recevoir des fichiers.
 router.post('/', authenticateToken, requireAdmin, (req, res) => {
   upload(req, res, async (err) => {
     if (err) {
@@ -54,15 +73,18 @@ router.post('/', authenticateToken, requireAdmin, (req, res) => {
       return res.status(400).json({ error: 'Format non accepté (JPG, PNG, GIF ou WEBP seulement)' });
     }
 
-    try {
-      // Nom généré au hasard : on n'utilise JAMAIS le nom envoyé par l'utilisateur (risque d'écraser des fichiers)
-      const fileName = `${crypto.randomUUID()}.${extension}`;
-      await fs.promises.writeFile(path.join(UPLOAD_DIR, fileName), req.file.buffer);
+    if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
+      console.error('❌ Variables Cloudinary manquantes');
+      return res.status(500).json({ error: "Le service d'images n'est pas configuré" });
+    }
 
-      // On renvoie un chemin relatif : il restera valide même si le site change d'adresse (déploiement)
-      res.status(201).json({ url: `/uploads/${fileName}` });
-    } catch (writeErr) {
-      console.error(writeErr);
+    try {
+      const result = await uploadToCloudinary(req.file.buffer);
+
+      // secure_url est une adresse https complète et permanente
+      res.status(201).json({ url: result.secure_url });
+    } catch (uploadErr) {
+      console.error('Erreur Cloudinary:', uploadErr.message);
       res.status(500).json({ error: "Impossible d'enregistrer l'image" });
     }
   });
