@@ -95,18 +95,28 @@ function App() {
       setError(null);
     } catch (err) {
       // Cas le plus fréquent : le backend n'est pas lancé
-      setError('Impossible de charger les produits. Vérifie que ton backend tourne sur le port 3000.');
+        setError('Impossible de charger les produits. Le serveur démarre peut-être : réessaie dans quelques secondes.');
       console.error(err);
     } finally {
       setLoading(false);
     }
   }
 
+    // Recherche : on filtre par nom ou description, sans toucher au backend
+  const [search, setSearch] = useState('');
+  const query = search.trim().toLowerCase();
+  const filteredProducts = products.filter((p) =>
+    `${p.name} ${p.description || ''}`.toLowerCase().includes(query)
+  );
+
   return (
     <div className="app">
       <header className="header">
         <div className="header-top">
-          <h1>ShopiGo</h1>
+          <a className="brand" href="/">
+            <span className="brand-logo">S</span>
+            <span className="brand-name">Shopi<span>Go</span></span>
+          </a>
           <div className="header-actions">
             {isAuthenticated ? (
               <div className="user-menu">
@@ -129,6 +139,12 @@ function App() {
         </div>
         <p>{products.length} produit{products.length !== 1 ? 's' : ''}</p>
       </header>
+
+      <section className="hero">
+        <h2>Les accessoires tech qui font la différence</h2>
+        <p>Chargeurs, écouteurs, supports et plus encore : des accessoires choisis pour ton téléphone.</p>
+        <a href="#produits" className="hero-btn">Voir les produits</a>
+      </section>
 
       {banner && (
         <div className={`banner ${banner.type}`}>
@@ -166,11 +182,30 @@ function App() {
       )}
 
       {!loading && !error && products.length > 0 && (
-        <div className="product-grid">
-          {products.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
+        <>
+          <div className="toolbar" id="produits">
+            <input
+              className="search-input"
+              type="search"
+              placeholder="Rechercher un produit..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <span className="result-count">
+              {filteredProducts.length} produit{filteredProducts.length !== 1 ? 's' : ''}
+            </span>
+          </div>
+
+          {filteredProducts.length === 0 ? (
+            <p className="status">Aucun produit ne correspond à « {search} ».</p>
+          ) : (
+            <div className="product-grid">
+              {filteredProducts.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );
