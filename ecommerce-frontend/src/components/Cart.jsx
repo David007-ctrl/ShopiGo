@@ -6,7 +6,8 @@ import { API_ORIGIN, TAXES_ENABLED } from '../config';
 const CHECKOUT_URL = `${API_ORIGIN}/api/checkout/create-session`;
 
 function Cart({ isOpen, onClose, onRequireLogin }) {
-  const { items, removeFromCart, updateQuantity, totalPrice, clearCart } = useCart();
+  const { items, removeFromCart, updateQuantity, totalPrice, clearCart } =
+    useCart();
   const { isAuthenticated, getAuthHeader } = useAuth();
   const [paying, setPaying] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
@@ -35,7 +36,10 @@ function Cart({ isOpen, onClose, onRequireLogin }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
         body: JSON.stringify({
-          items: items.map((item) => ({ id: item.id, quantity: item.quantity })),
+          items: items.map((item) => ({
+            id: item.id,
+            quantity: item.quantity,
+          })),
         }),
       });
 
@@ -58,7 +62,9 @@ function Cart({ isOpen, onClose, onRequireLogin }) {
       <div className="cart-panel" onClick={(e) => e.stopPropagation()}>
         <div className="cart-header">
           <h2>Mon panier</h2>
-          <button className="close-btn" onClick={onClose}>×</button>
+          <button aria-label="Fermer" className="close-btn" onClick={onClose}>
+            ×
+          </button>
         </div>
 
         {items.length === 0 ? (
@@ -83,6 +89,7 @@ function Cart({ isOpen, onClose, onRequireLogin }) {
                     </button>
                     <span>{item.quantity}</span>
                     <button
+                      disabled={item.quantity >= item.stock}
                       onClick={() => updateQuantity(item.id, item.quantity + 1)}
                     >
                       +
@@ -132,8 +139,8 @@ function Cart({ isOpen, onClose, onRequireLogin }) {
                 {paying
                   ? 'Redirection vers Stripe...'
                   : isAuthenticated
-                  ? 'Passer à la caisse'
-                  : 'Connecte-toi pour payer'}
+                    ? 'Passer à la caisse'
+                    : 'Connecte-toi pour payer'}
               </button>
             </div>
           </>

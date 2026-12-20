@@ -51,10 +51,15 @@ function OrdersModal({ isOpen, onClose }) {
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-panel orders-panel" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-panel orders-panel"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
           <h2>Mes commandes</h2>
-          <button className="close-btn" onClick={onClose}>×</button>
+          <button aria-label="Fermer" className="close-btn" onClick={onClose}>
+            ×
+          </button>
         </div>
 
         {loading && <p className="cart-empty">Chargement...</p>}
@@ -75,8 +80,12 @@ function OrdersModal({ isOpen, onClose }) {
               <ul className="order-items">
                 {order.items.map((item, index) => (
                   <li key={index}>
-                    <span>{item.quantity} × {item.name}</span>
-                    <span>{(Number(item.price) * item.quantity).toFixed(2)} $</span>
+                    <span>
+                      {item.quantity} × {item.name}
+                    </span>
+                    <span>
+                      {(Number(item.price) * item.quantity).toFixed(2)} $
+                    </span>
                   </li>
                 ))}
               </ul>

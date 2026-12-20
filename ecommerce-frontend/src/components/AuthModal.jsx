@@ -50,7 +50,9 @@ function AuthModal({ isOpen, onClose }) {
       <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2>{mode === 'login' ? 'Connexion' : 'Créer un compte'}</h2>
-          <button className="close-btn" onClick={onClose}>×</button>
+          <button aria-label="Fermer" className="close-btn" onClick={onClose}>
+            ×
+          </button>
         </div>
 
         <form onSubmit={handleSubmit} className="auth-form">
@@ -93,8 +95,8 @@ function AuthModal({ isOpen, onClose }) {
             {submitting
               ? 'Chargement...'
               : mode === 'login'
-              ? 'Se connecter'
-              : "S'inscrire"}
+                ? 'Se connecter'
+                : "S'inscrire"}
           </button>
         </form>
 

@@ -1,5 +1,6 @@
+import Icon from './components/Icon';
 import { useState, useEffect, useRef } from 'react';
-import ProductCard from './components/ProductCard';
+import ProductCard, { ProductImage } from './components/ProductCard';
 import Cart from './components/Cart';
 import AuthModal from './components/AuthModal';
 import OrdersModal from './components/OrdersModal';
@@ -46,7 +47,10 @@ function App() {
     window.history.replaceState({}, '', window.location.pathname);
 
     if (checkout === 'cancel') {
-      setBanner({ type: 'info', text: 'Paiement annulé. Ton panier a été conservé.' });
+      setBanner({
+        type: 'info',
+        text: 'Paiement annulé. Ton panier a été conservé.',
+      });
       return;
     }
 
@@ -57,9 +61,12 @@ function App() {
 
   async function confirmPayment(sessionId) {
     try {
-      const response = await fetch(`${CONFIRM_URL}?session_id=${encodeURIComponent(sessionId)}`, {
-        headers: getAuthHeader(),
-      });
+      const response = await fetch(
+        `${CONFIRM_URL}?session_id=${encodeURIComponent(sessionId)}`,
+        {
+          headers: getAuthHeader(),
+        },
+      );
       const data = await response.json();
 
       if (!response.ok) {
@@ -69,9 +76,15 @@ function App() {
       if (data.status === 'paid') {
         clearCart();
         fetchProducts();
-        setBanner({ type: 'success', text: `Paiement réussi ! Merci pour ta commande #${data.orderId}.` });
+        setBanner({
+          type: 'success',
+          text: `Paiement réussi ! Merci pour ta commande #${data.orderId}.`,
+        });
       } else {
-        setBanner({ type: 'error', text: "Le paiement n'a pas été confirmé. Ton panier a été conservé." });
+        setBanner({
+          type: 'error',
+          text: "Le paiement n'a pas été confirmé. Ton panier a été conservé.",
+        });
       }
     } catch (err) {
       setBanner({
@@ -94,7 +107,9 @@ function App() {
       setProducts(data);
       setError(null);
     } catch (err) {
-      setError('Impossible de charger les produits. Le serveur démarre peut-être : réessaie dans quelques secondes.');
+      setError(
+        'Impossible de charger les produits. Le serveur démarre peut-être : réessaie dans quelques secondes.',
+      );
       console.error(err);
     } finally {
       setLoading(false);
@@ -102,10 +117,55 @@ function App() {
   }
 
   // Recherche + filtre + tri (tout se fait dans le navigateur)
-  const query = search.trim().toLowerCase();
+  const normalize = (text) =>
+    text
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+  const query = normalize(search.trim());
+  // Classement indicatif en attendant les catégories du serveur.
+  const [category, setCategory] = useState('');
+  const [budget, setBudget] = useState('');
+  function group(p) {
+    if (p.category && typeof p.category === 'string') return p.category;
+    const n = normalize(p.name);
+    if (/voiture|auto(mobile)?\b|vehicule/.test(n)) return 'Auto';
+    if (/ecouteur|casque|audio|enceinte|haut-parleur/.test(n)) return 'Audio';
+    if (/charg|cable|batterie|adaptateur/.test(n)) return 'Charge et câbles';
+    if (/clavier|souris|ordinateur|moniteur/.test(n)) return 'Informatique';
+    return 'Accessoires';
+  }
+  const categories = [...new Set(products.map(group))];
+  // Un article disponible par rayon, en commençant par l’audio.
+  const slides = ['Audio', ...categories.filter((c) => c !== 'Audio')]
+    .map((name) => ({
+      name,
+      product: products.find((p) => p.stock > 0 && group(p) === name),
+    }))
+    .filter((slide) => slide.product);
+  const browse = (value) => {
+    setCategory(value);
+    setSearch('');
+    setBudget('');
+    document.getElementById('produits').scrollIntoView();
+  };
+  const ranges = [
+    'Tous les prix',
+    'Moins de 20 $',
+    '20 $ à moins de 50 $',
+    '50 $ et plus',
+  ];
   let visibleProducts = products.filter((p) =>
-    `${p.name} ${p.description || ''}`.toLowerCase().includes(query)
+    normalize(`${p.name} ${p.description || ''}`).includes(query),
   );
+  visibleProducts = visibleProducts.filter((p) => {
+    if (category && group(p) !== category) return false;
+    const price = Number(p.price);
+    if (budget === '1') return price < 20;
+    if (budget === '2') return price >= 20 && price < 50;
+    if (budget === '3') return price >= 50;
+    return true;
+  });
   if (inStockOnly) {
     visibleProducts = visibleProducts.filter((p) => p.stock > 0);
   }
@@ -116,74 +176,130 @@ function App() {
     return 0; // 'new' : on garde l'ordre du serveur (plus récents d'abord)
   });
 
-  return (
-    <div className="app">
-      <div className="announce">Paiement 100 % sécurisé avec Stripe</div>
+  function reset() {
+    setSearch('');
+    setSort('new');
+    setCategory('');
+    setBudget('');
+    setInStockOnly(false);
+  }
 
-      <header className="header">
-        <div className="container header-top">
-          <a className="brand" href="/">
-            <span className="brand-logo">S</span>
-            <span className="brand-name">Shopi<span>Go</span></span>
+  const overlay = authOpen || cartOpen || adminOpen || ordersOpen;
+  useEffect(() => {
+    if (!overlay) return;
+    function escape(e) {
+      if (e.key === 'Escape') {
+        setCartOpen(false);
+        setAuthOpen(false);
+        setOrdersOpen(false);
+        setAdminOpen(false);
+      }
+    }
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [overlay]);
+
+  return (
+    <div id="haut">
+      <header>
+        <div className="wrap top">
+          <a className="brand" href="#haut" onClick={reset}>
+            <img src="/favicon.svg" alt="" width="38" />
+            <span>
+              Shopi<b>Go</b>
+            </span>
           </a>
-          <div className="header-actions">
-            {isAuthenticated ? (
-              <div className="user-menu">
-                <span>Salut, {user.name}</span>
+          <form
+            className="search"
+            role="search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              document.getElementById('produits').scrollIntoView();
+            }}
+          >
+            <input
+              type="search"
+              aria-label="Rechercher un produit"
+              placeholder="Rechercher sur ShopiGo"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <button aria-label="Voir les résultats">
+              <Icon name="search" />
+            </button>
+          </form>
+          {isAuthenticated ? (
+            <details
+              className="account"
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget))
+                  e.currentTarget.open = false;
+              }}
+            >
+              <summary aria-label="Mon compte">
+                <Icon name="user" />
+                <span>Mon compte</span>
+              </summary>
+              <div
+                onClick={(e) => (e.currentTarget.parentElement.open = false)}
+              >
+                <strong>{user.name}</strong>
                 {user.role === 'admin' && (
-                  <button className="admin-btn" onClick={() => setAdminOpen(true)}>Admin</button>
+                  <button onClick={() => setAdminOpen(true)}>Admin</button>
                 )}
-                <button className="logout-btn" onClick={() => setOrdersOpen(true)}>Mes commandes</button>
-                <button className="logout-btn" onClick={logout}>Déconnexion</button>
+                <button onClick={() => setOrdersOpen(true)}>
+                  Mes commandes
+                </button>
+                <button onClick={logout}>Déconnexion</button>
               </div>
-            ) : (
-              <button className="login-btn" onClick={() => setAuthOpen(true)}>
-                Connexion
+            </details>
+          ) : (
+            <button
+              className="login"
+              aria-label="Connexion"
+              onClick={() => setAuthOpen(true)}
+            >
+              <Icon name="user" />
+              <span>Connexion</span>
+            </button>
+          )}
+          <button
+            className="bag"
+            aria-label={'Panier, ' + totalItems + ' articles'}
+            onClick={() => setCartOpen(true)}
+          >
+            <Icon name="bag" />
+            <span>Panier</span>
+            <b aria-live="polite">{totalItems}</b>
+          </button>
+        </div>
+        <nav aria-label="Rayons">
+          <div className="wrap departments">
+            <button aria-pressed={!category} onClick={() => browse('')}>
+              <span aria-hidden="true">☰</span> Tout le catalogue
+            </button>
+            {categories.map((c) => (
+              <button
+                key={c}
+                aria-pressed={category === c}
+                onClick={() => browse(c)}
+              >
+                {c}
               </button>
-            )}
-            <button className="cart-btn" onClick={() => setCartOpen(true)}>
-              🛒 Panier {totalItems > 0 && <span className="cart-badge">{totalItems}</span>}
+            ))}
+            <button
+              className="deals"
+              onClick={() => {
+                browse('');
+                setBudget('1');
+              }}
+            >
+              Moins de 20 $
             </button>
           </div>
-        </div>
+        </nav>
       </header>
-
-      <section className="hero">
-        <div className="container hero-inner">
-          <span className="hero-tag">Nouveautés</span>
-          <h2>Les accessoires tech qui font la différence</h2>
-          <p>
-            Chargeurs, écouteurs, supports et autres accessoires choisis avec soin pour ton téléphone et ton quotidien.
-          </p>
-          <a href="#produits" className="hero-btn">Découvrir la boutique</a>
-        </div>
-      </section>
-
-      <section className="container perks">
-        <div className="perk">
-          <span className="perk-icon">🔒</span>
-          <div>
-            <strong>Paiement sécurisé</strong>
-            <span>Traité par Stripe, jamais stocké chez nous</span>
-          </div>
-        </div>
-        <div className="perk">
-          <span className="perk-icon">📦</span>
-          <div>
-            <strong>Suivi de commandes</strong>
-            <span>Retrouve tes achats dans « Mes commandes »</span>
-          </div>
-        </div>
-        <div className="perk">
-          <span className="perk-icon">✨</span>
-          <div>
-            <strong>Sélection soignée</strong>
-            <span>Des produits choisis un par un</span>
-          </div>
-        </div>
-      </section>
-
-      <main className="container">
+      <main className="wrap">
         {banner && (
           <div className={`banner ${banner.type}`}>
             <span>{banner.text}</span>
@@ -206,80 +322,279 @@ function App() {
           />
         )}
 
-        {loading && <p className="status">Chargement des produits...</p>}
-
-        {error && (
-          <div className="status error">
-            <p>{error}</p>
-            <button onClick={fetchProducts}>Réessayer</button>
-          </div>
+        {!query && !category && !budget && slides.length > 0 && !error && (
+          <Discovery slides={slides} browse={browse} blocked={overlay} />
         )}
-
-        {!loading && !error && products.length === 0 && (
-          <p className="status">Aucun produit pour l'instant.</p>
-        )}
-
-        {!loading && !error && products.length > 0 && (
-          <>
-            <div className="section-title" id="produits">
-              <h2>Tous les produits</h2>
-              <span className="result-count">
-                {visibleProducts.length} produit{visibleProducts.length !== 1 ? 's' : ''}
-              </span>
+        <div className="layout" id="produits">
+          <aside>
+            <div className="filterHeading">
+              <strong>Filtres</strong>
+              <button onClick={reset}>Réinitialiser</button>
             </div>
-
-            <div className="toolbar">
-              <input
-                className="search-input"
-                type="search"
-                placeholder="Rechercher un produit..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              <select className="sort-select" value={sort} onChange={(e) => setSort(e.target.value)}>
+            <div className="categoryList">
+              <h3>Rayons</h3>
+              {['', ...categories].map((c) => (
+                <button
+                  key={c}
+                  aria-pressed={category === c}
+                  onClick={() => setCategory(c)}
+                >
+                  {c || 'Tous'}{' '}
+                  <span>
+                    {products.filter((p) => !c || group(p) === c).length}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <fieldset>
+              <legend>Budget</legend>
+              {ranges.map((label, i) => (
+                <label key={label}>
+                  <input
+                    type="radio"
+                    name="budget"
+                    value={i}
+                    checked={Number(budget) === i}
+                    onChange={() => setBudget(i ? String(i) : '')}
+                  />
+                  {label}
+                </label>
+              ))}
+            </fieldset>
+            <select
+              className="mobileBudget"
+              aria-label="Budget"
+              value={budget}
+              onChange={(e) => setBudget(e.target.value)}
+            >
+              {ranges.map((label, i) => (
+                <option key={label} value={i || ''}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </aside>
+          <section className="results">
+            <div className="tools">
+              <h2>
+                {query ? 'Résultats' : category || 'Tous les produits'}{' '}
+                <small aria-live="polite">
+                  {!loading && !error && visibleProducts.length}
+                </small>
+              </h2>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={inStockOnly}
+                  onChange={(e) => setInStockOnly(e.target.checked)}
+                />{' '}
+                En stock
+              </label>
+              <select
+                aria-label="Trier les produits"
+                value={sort}
+                onChange={(e) => setSort(e.target.value)}
+              >
                 <option value="new">Nouveautés</option>
                 <option value="price-asc">Prix croissant</option>
                 <option value="price-desc">Prix décroissant</option>
                 <option value="name">Nom (A à Z)</option>
               </select>
-              <label className="stock-filter">
-                <input
-                  type="checkbox"
-                  checked={inStockOnly}
-                  onChange={(e) => setInStockOnly(e.target.checked)}
-                />
-                En stock seulement
-              </label>
             </div>
-
-            {visibleProducts.length === 0 ? (
-              <p className="status">Aucun produit ne correspond à ta recherche.</p>
+            {(category || budget || query) && (
+              <div className="chips">
+                {category && (
+                  <button onClick={() => setCategory('')}>{category} ×</button>
+                )}
+                {budget && (
+                  <button onClick={() => setBudget('')}>
+                    {ranges[budget]} ×
+                  </button>
+                )}
+                {query && (
+                  <button onClick={() => setSearch('')}>« {search} » ×</button>
+                )}
+              </div>
+            )}
+            {loading ? (
+              <p className="status">Chargement des produits…</p>
+            ) : error ? (
+              <div className="status error">
+                {error} <button onClick={fetchProducts}>Réessayer</button>
+              </div>
+            ) : !products.length ? (
+              <p className="status">Le catalogue est vide pour le moment.</p>
+            ) : !visibleProducts.length ? (
+              <div className="status">
+                Aucun produit trouvé.{' '}
+                <button onClick={reset}>Tout afficher</button>
+              </div>
             ) : (
-              <div className="product-grid">
+              <div className="grid">
                 {visibleProducts.map((product) => (
                   <ProductCard key={product.id} product={product} />
                 ))}
               </div>
             )}
-          </>
-        )}
+          </section>
+        </div>
       </main>
-
-      <footer className="footer">
-        <div className="container footer-inner">
-          <div>
-            <span className="brand-name footer-brand">Shopi<span>Go</span></span>
-            <p>Des accessoires tech choisis avec soin.</p>
-          </div>
-          <div className="footer-links">
-            <a href="#produits">Produits</a>
-            <a href="/">Haut de la page</a>
-          </div>
-          <p className="footer-copy">© {new Date().getFullYear()} ShopiGo. Tous droits réservés.</p>
+      <footer>
+        <div className="wrap foot">
+          <strong>© {new Date().getFullYear()} ShopiGo</strong>
+          <span>Prix en dollars canadiens · Paiement par Stripe</span>
+          <button
+            onClick={() =>
+              isAuthenticated ? setOrdersOpen(true) : setAuthOpen(true)
+            }
+          >
+            Mes commandes
+          </button>
+          <a href="#haut">Retour en haut ↑</a>
         </div>
       </footer>
     </div>
   );
 }
-
 export default App;
+
+function Discovery({ slides, browse, blocked }) {
+  const count = slides.length;
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(
+    () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
+  const [hover, setHover] = useState(false);
+  const [hidden, setHidden] = useState(document.hidden);
+  const start = useRef(null);
+  const active = index % count;
+  const running = count > 1 && !paused && !hover && !hidden && !blocked;
+
+  useEffect(() => {
+    const sync = () => setHidden(document.hidden);
+    document.addEventListener('visibilitychange', sync);
+    return () => document.removeEventListener('visibilitychange', sync);
+  }, []);
+  useEffect(() => {
+    if (!running) return;
+    const timer = setTimeout(() => setIndex((active + 1) % count), 5000);
+    return () => clearTimeout(timer);
+  }, [running, count, active]);
+
+  function go(to) {
+    setIndex((to + count) % count);
+  }
+  return (
+    <section
+      className="discovery"
+      aria-label="À découvrir"
+      aria-roledescription="carrousel"
+      onPointerEnter={(e) => {
+        if (e.pointerType === 'mouse') setHover(true);
+      }}
+      onPointerLeave={() => setHover(false)}
+      onFocus={(e) => {
+        if (
+          e.target.matches(':focus-visible') &&
+          !e.currentTarget.contains(e.relatedTarget)
+        )
+          setPaused(true);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          go(active + (e.key === 'ArrowLeft' ? -1 : 1));
+        }
+      }}
+      onTouchStart={(e) => {
+        start.current = e.touches.length === 1 ? e.touches[0] : null;
+      }}
+      onTouchCancel={() => {
+        start.current = null;
+      }}
+      onTouchEnd={(e) => {
+        if (!start.current) return;
+        const dx = e.changedTouches[0].clientX - start.current.clientX;
+        const dy = e.changedTouches[0].clientY - start.current.clientY;
+        start.current = null;
+        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5)
+          go(active + (dx < 0 ? 1 : -1));
+      }}
+    >
+      <div className="slides" aria-live={running ? 'off' : 'polite'}>
+        {slides.map(({ name, product }, i) => (
+          <div
+            key={name}
+            className={'feature tone' + (i % 3)}
+            inert={i !== active}
+            aria-hidden={i !== active}
+          >
+            <div>
+              <div className="kicker">À découvrir · {name}</div>
+              <h1>{product.name}</h1>
+              <div className="featurePrice">
+                <strong>
+                  {Number(product.price).toLocaleString('fr-CA', {
+                    style: 'currency',
+                    currency: 'CAD',
+                  })}
+                </strong>
+                <button onClick={() => browse(name)}>
+                  Voir le rayon <Icon name="arrow" />
+                </button>
+              </div>
+            </div>
+            <div className="spot">
+              <ProductImage product={product} />
+            </div>
+          </div>
+        ))}
+      </div>
+      {count > 1 && (
+        <div className="rotation">
+          <button
+            aria-label="Rayon précédent"
+            className="prev"
+            onClick={() => go(active - 1)}
+          >
+            <Icon name="arrow" />
+          </button>
+          {slides.map(({ name }, i) => (
+            <button
+              key={name}
+              className="dot"
+              aria-label={'Afficher le rayon ' + name}
+              aria-pressed={i === active}
+              onClick={() => go(i)}
+            />
+          ))}
+          <button aria-label="Rayon suivant" onClick={() => go(active + 1)}>
+            <Icon name="arrow" />
+          </button>
+          <button
+            className="play"
+            aria-label={
+              paused ? 'Reprendre le défilement' : 'Suspendre le défilement'
+            }
+            onClick={() => {
+              setPaused(!paused);
+              setHover(false);
+            }}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              <path
+                d={paused ? 'M4 2L14 8L4 14Z' : 'M3 2h3v12H3zM10 2h3v12h-3z'}
+              />
+            </svg>
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
