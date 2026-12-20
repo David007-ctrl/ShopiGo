@@ -6,13 +6,21 @@ import authenticateToken from '../middleware/auth.js';
 
 const router = express.Router();
 
-if (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_SECRET_KEY.startsWith('sk_')) {
-  console.error('❌ STRIPE_SECRET_KEY manquante ou invalide dans ton fichier .env (elle doit commencer par sk_test_)');
+if (
+  !process.env.STRIPE_SECRET_KEY ||
+  !process.env.STRIPE_SECRET_KEY.startsWith('sk_')
+) {
+  console.error(
+    '❌ STRIPE_SECRET_KEY manquante ou invalide dans ton fichier .env (elle doit commencer par sk_test_)',
+  );
   process.exit(1);
 }
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
-const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
+const FRONTEND_URL = (process.env.FRONTEND_URL || 'http://localhost:5173')
+  .split(',')[0]
+  .trim()
+  .replace(/\/$/, '');
 
 const TAXES_ENABLED = process.env.TAXES_ENABLED === 'true';
 const TPS_RATE = 0.05;
@@ -31,36 +39,59 @@ router.post('/create-session', authenticateToken, async (req, res) => {
 
     // Valider chaque ligne (id entier, quantité entre 1 et 99)
     for (const item of items) {
-      if (!Number.isInteger(item.id) || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 99) {
+      if (
+        !item ||
+        !Number.isInteger(item.id) ||
+        !Number.isInteger(item.quantity) ||
+        item.quantity < 1 ||
+        item.quantity > 99
+      ) {
         return res.status(400).json({ error: 'Panier invalide' });
       }
     }
 
     // Aller chercher les vrais produits dans la DB
     const ids = items.map((i) => i.id);
-    const result = await pool.query('SELECT id, name, price, stock FROM products WHERE id = ANY($1)', [ids]);
+    if (new Set(ids).size !== ids.length)
+      return res.status(400).json({ error: 'Lignes en double' });
+    const result = await pool.query(
+      'SELECT id, name, price, stock FROM products WHERE id = ANY($1)',
+      [ids],
+    );
     const productsById = new Map(result.rows.map((p) => [p.id, p]));
 
     const lineItems = [];
     const orderLines = [];
-    let total = 0;
+    let subtotalCents = 0;
 
     for (const item of items) {
       const product = productsById.get(item.id);
 
       if (!product) {
-        return res.status(400).json({ error: 'Un produit de ton panier n\'existe plus' });
+        return res
+          .status(400)
+          .json({ error: "Un produit de ton panier n'existe plus" });
       }
       if (product.stock < item.quantity) {
-        return res.status(400).json({ error: `Stock insuffisant pour "${product.name}"` });
+        return res
+          .status(400)
+          .json({ error: `Stock insuffisant pour "${product.name}"` });
       }
 
       const unitPrice = Number(product.price);
       // Un changement de prix nécessite une nouvelle validation par le client.
-      if (item.expectedCents !== undefined && item.expectedCents !== Math.round(unitPrice*100)) {
-        return res.status(409).json({error:'Le prix a changé. Vérifie le nouveau total avant de continuer.'});
+      if (
+        item.expectedCents !== undefined &&
+        item.expectedCents !== Math.round(unitPrice * 100)
+      ) {
+        return res
+          .status(409)
+          .json({
+            error:
+              'Le prix a changé. Vérifie le nouveau total avant de continuer.',
+          });
       }
-      total += unitPrice * item.quantity;
+      subtotalCents += Math.round(unitPrice * 100) * item.quantity;
 
       lineItems.push({
         quantity: item.quantity,
@@ -71,13 +102,18 @@ router.post('/create-session', authenticateToken, async (req, res) => {
         },
       });
 
-      orderLines.push({ productId: product.id, name: product.name, price: unitPrice, quantity: item.quantity });
+      orderLines.push({
+        productId: product.id,
+        name: product.name,
+        price: unitPrice,
+        quantity: item.quantity,
+      });
     }
 
-        // Taxes (TPS + TVQ), calculées sur le sous-total avant taxes
-    let orderTotal = total;
+    // Taxes (TPS + TVQ), calculées sur le sous-total avant taxes
+    const shippingCents = subtotalCents >= 7500 ? 0 : 999;
+    let totalCents = subtotalCents + shippingCents;
     if (TAXES_ENABLED) {
-      const subtotalCents = Math.round(total * 100);
       const tpsCents = Math.round(subtotalCents * TPS_RATE);
       const tvqCents = Math.round(subtotalCents * TVQ_RATE);
 
@@ -97,15 +133,36 @@ router.post('/create-session', authenticateToken, async (req, res) => {
             product_data: { name: 'TVQ (9,975 %)' },
             unit_amount: tvqCents,
           },
-        }
+        },
       );
 
-      orderTotal = (subtotalCents + tpsCents + tvqCents) / 100;
+      totalCents += tpsCents + tvqCents;
     }
 
+    if (req.body.expectedTotalCents !== totalCents) {
+      return res
+        .status(409)
+        .json({
+          error:
+            'Vérifie le total et les frais de livraison. Actualise la page avant de réessayer.',
+        });
+    }
     // Créer la session de paiement chez Stripe (page de paiement hébergée par Stripe)
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
+      metadata: { shopigo_shipping: 'ca_v1' },
+      shipping_address_collection: { allowed_countries: ['CA'] },
+      shipping_options: [
+        {
+          shipping_rate_data: {
+            type: 'fixed_amount',
+            fixed_amount: { amount: shippingCents, currency: 'cad' },
+            display_name: shippingCents
+              ? 'Livraison au Canada'
+              : 'Livraison gratuite au Canada',
+          },
+        },
+      ],
       line_items: lineItems,
       client_reference_id: String(req.user.userId),
       success_url: `${FRONTEND_URL}/?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
@@ -118,9 +175,14 @@ router.post('/create-session', authenticateToken, async (req, res) => {
       await client.query('BEGIN');
 
       const orderResult = await client.query(
-        `INSERT INTO orders (user_id, stripe_session_id, status, total)
-         VALUES ($1, $2, 'pending', $3) RETURNING id`,
-                [req.user.userId, session.id, orderTotal.toFixed(2)]
+        `INSERT INTO orders (user_id, stripe_session_id, status, total, shipping_cents)
+         VALUES ($1, $2, 'pending', $3,$4) RETURNING id`,
+        [
+          req.user.userId,
+          session.id,
+          (totalCents / 100).toFixed(2),
+          shippingCents,
+        ],
       );
       const orderId = orderResult.rows[0].id;
 
@@ -128,7 +190,7 @@ router.post('/create-session', authenticateToken, async (req, res) => {
         await client.query(
           `INSERT INTO order_items (order_id, product_id, name, price, quantity)
            VALUES ($1, $2, $3, $4, $5)`,
-          [orderId, line.productId, line.name, line.price, line.quantity]
+          [orderId, line.productId, line.name, line.price, line.quantity],
         );
       }
 
@@ -148,74 +210,130 @@ router.post('/create-session', authenticateToken, async (req, res) => {
   }
 });
 
-// GET /api/checkout/confirm?session_id=...
-// Appelé par le frontend quand l'utilisateur revient de Stripe.
-// On demande directement à Stripe si le paiement est réussi (on ne croit pas l'URL aveuglément).
-router.get('/confirm', authenticateToken, async (req, res) => {
+// Le retour client et le webhook signé utilisent la même transaction.
+async function confirmOrder(order) {
+  if (order.status === 'paid') return { status: 'paid', orderId: order.id };
+  const session = await stripe.checkout.sessions.retrieve(
+    order.stripe_session_id,
+  );
+  if (
+    session.payment_status !== 'paid' &&
+    !(
+      session.payment_status === 'no_payment_required' &&
+      Number(order.total) === 0
+    )
+  )
+    return { status: 'unpaid', orderId: order.id };
+  if (
+    session.currency !== 'cad' ||
+    session.amount_total !== Math.round(Number(order.total) * 100) ||
+    session.client_reference_id !== String(order.user_id)
+  )
+    throw new Error('Montant ou client incohérent');
+  let address = null;
+  if (order.shipping_cents != null) {
+    const info =
+      session.collected_information?.shipping_details ??
+      session.shipping_details;
+    const a = info?.address;
+    if (
+      a?.country !== 'CA' ||
+      !a.line1 ||
+      !a.city ||
+      !a.postal_code ||
+      !a.state ||
+      !info.name
+    )
+      throw new Error('Adresse canadienne à vérifier');
+    address = {
+      name: info.name,
+      line1: a.line1,
+      line2: a.line2 || '',
+      city: a.city,
+      state: a.state,
+      postal_code: a.postal_code,
+      country: 'CA',
+    };
+  }
+  const client = await pool.connect();
   try {
-    const { session_id: sessionId } = req.query;
-
-    if (!sessionId) {
-      return res.status(400).json({ error: 'session_id manquant' });
-    }
-
-    // La commande doit appartenir à l'utilisateur connecté
-    const orderResult = await pool.query(
-      'SELECT * FROM orders WHERE stripe_session_id = $1 AND user_id = $2',
-      [sessionId, req.user.userId]
+    await client.query('BEGIN');
+    const result = await client.query(
+      `UPDATE orders SET status='paid', shipping_address=$2::jsonb,
+      shipping_status=CASE WHEN shipping_cents IS NOT NULL THEN 'preparing' ELSE NULL END
+      WHERE id=$1 AND status='pending' RETURNING id`,
+      [order.id, address ? JSON.stringify(address) : null],
     );
-
-    if (orderResult.rows.length === 0) {
-      return res.status(404).json({ error: 'Commande introuvable' });
-    }
-
-    const order = orderResult.rows[0];
-
-    // Déjà confirmée (ex: l'utilisateur rafraîchit la page) : on ne refait rien
-    if (order.status === 'paid') {
-      return res.json({ status: 'paid', orderId: order.id });
-    }
-
-    const session = await stripe.checkout.sessions.retrieve(sessionId);
-
-    if (session.payment_status !== 'paid') {
-      return res.json({ status: 'unpaid', orderId: order.id });
-    }
-
-    // Paiement confirmé : marquer la commande payée + diminuer le stock (dans une transaction)
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-
-      // "AND status = 'pending'" évite de diminuer le stock deux fois
-      const updated = await client.query(
-        "UPDATE orders SET status = 'paid' WHERE id = $1 AND status = 'pending' RETURNING id",
-        [order.id]
+    if (result.rows.length) {
+      await client.query(
+        `UPDATE products p SET stock=GREATEST(p.stock-oi.quantity,0)
+       FROM order_items oi WHERE oi.order_id=$1 AND oi.product_id=p.id`,
+        [order.id],
       );
-
-      if (updated.rows.length > 0) {
-        await client.query(
-          `UPDATE products p
-           SET stock = GREATEST(p.stock - oi.quantity, 0)
-           FROM order_items oi
-           WHERE oi.order_id = $1 AND oi.product_id = p.id`,
-          [order.id]
-        );
-      }
-
-      await client.query('COMMIT');
-    } catch (dbErr) {
-      await client.query('ROLLBACK');
-      throw dbErr;
-    } finally {
-      client.release();
     }
-
-    res.json({ status: 'paid', orderId: order.id });
-  } catch (err) {
-    console.error('Erreur confirm:', err.message);
-    res.status(500).json({ error: 'Impossible de confirmer le paiement' });
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+  return { status: 'paid', orderId: order.id };
+}
+router.get('/confirm', authenticateToken, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (typeof req.query.session_id !== 'string')
+    return res.status(400).json({ error: 'Session manquante' });
+  try {
+    const result = await pool.query(
+      'SELECT * FROM orders WHERE stripe_session_id=$1 AND user_id=$2',
+      [req.query.session_id, req.user.userId],
+    );
+    if (!result.rows[0])
+      return res.status(404).json({ error: 'Commande introuvable' });
+    res.json(await confirmOrder(result.rows[0]));
+  } catch {
+    res
+      .status(500)
+      .json({
+        error:
+          'Confirmation en attente. Vérifie tes commandes avant de réessayer.',
+      });
   }
 });
 
+export async function stripeWebhook(req, res) {
+  if (!process.env.STRIPE_WEBHOOK_SECRET) return res.sendStatus(503);
+  let event;
+  try {
+    event = stripe.webhooks.constructEvent(
+      req.body,
+      req.headers['stripe-signature'],
+      process.env.STRIPE_WEBHOOK_SECRET,
+    );
+  } catch {
+    return res.sendStatus(400);
+  }
+  if (
+    ![
+      'checkout.session.completed',
+      'checkout.session.async_payment_succeeded',
+    ].includes(event.type)
+  )
+    return res.sendStatus(200);
+  const session = event.data.object;
+  if (session.metadata?.shopigo_shipping !== 'ca_v1')
+    return res.sendStatus(200);
+  try {
+    const result = await pool.query(
+      'SELECT * FROM orders WHERE stripe_session_id=$1',
+      [session.id],
+    );
+    if (!result.rows[0]) return res.sendStatus(503);
+    await confirmOrder(result.rows[0]);
+    res.sendStatus(200);
+  } catch {
+    res.sendStatus(500);
+  }
+}
 export default router;

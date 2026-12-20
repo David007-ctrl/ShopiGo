@@ -3,7 +3,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import productsRouter from './routes/products.js';
 import authRouter from './routes/auth.js';
-import checkoutRouter from './routes/checkout.js';
+import checkoutRouter, { stripeWebhook } from './routes/checkout.js';
 import ordersRouter from './routes/orders.js';
 import adminRouter from './routes/admin.js';
 import uploadsRouter, { UPLOAD_DIR } from './routes/uploads.js';
@@ -15,8 +15,15 @@ const PORT = process.env.PORT || 3000;
 
 // Middlewares
 // N'autorise que ton site (adresse(s) séparée(s) par des virgules dans FRONTEND_URL)
-const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173').split(',');
+const allowedOrigins = (
+  process.env.FRONTEND_URL || 'http://localhost:5173'
+).split(',');
 app.use(cors({ origin: allowedOrigins }));
+app.post(
+  '/api/checkout/webhook',
+  express.raw({ type: 'application/json' }),
+  stripeWebhook,
+);
 app.use(express.json()); // Parse le JSON envoyé dans le body des requêtes
 
 // Route de test pour vérifier que le serveur tourne
@@ -48,7 +55,7 @@ app.use(
   '/uploads',
   express.static(UPLOAD_DIR, {
     setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff'),
-  })
+  }),
 );
 
 app.listen(PORT, () => {
