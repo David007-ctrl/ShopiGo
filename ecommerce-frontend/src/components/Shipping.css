@@ -1,0 +1,78 @@
+.ca-address,
+.ca-meter {
+  padding: 15px;
+  border-radius: 12px;
+  background: #edfbf4;
+  color: #123e31;
+  margin: 12px 0 18px;
+  line-height: 1.5;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ca-meter {
+  display: grid;
+  gap: 6px;
+  margin-top: 0;
+}
+.ca-meter progress {
+  width: 100%;
+  height: 10px;
+  accent-color: #107354;
+}
+.ca-meter small,
+.ca-legacy {
+  color: #465d54;
+  font-size: 13px;
+}
+.cart-panel .cart-items {
+  min-height: 110px;
+}
+.cart-panel .cart-total {
+  margin-bottom: 7px;
+}
+.cart-panel .ca-total {
+  border-top: 1px solid #d8e5de;
+  padding-top: 12px;
+  margin: 12px 0;
+  font-size: 19px;
+}
+.ca-address > div {
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.ca-address address {
+  margin: 10px 0;
+  font-style: normal;
+  color: #233939;
+}
+.ca-address fieldset {
+  display: block;
+  border: 0;
+  padding: 0;
+  margin: 10px 0 0;
+  min-width: 0;
+}
+.ca-address label {
+  display: block;
+}
+.ca-address input {
+  display: block;
+  padding: 8px;
+  border: 1px solid #b9cabe;
+  border-radius: 8px;
+  width: 100%;
+}
+.ca-address button {
+  color: white;
+  background: #121416;
+  padding: 10px;
+  border-radius: 9px;
+  margin: 5px 7px 0 0;
+}
+.ca-address .ca-next {
+  background: #79e8af;
+  color: #121416;
+  font-weight: 600;
+}

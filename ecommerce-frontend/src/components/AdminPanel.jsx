@@ -1,3 +1,4 @@
+import Shipping from './Shipping';
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { API_ORIGIN, imageSrc } from '../config';
@@ -527,6 +528,16 @@ function AdminPanel({ isOpen, onClose, onProductsChanged }) {
                   <p className="order-customer">
                     {order.customer_name} · {order.customer_email}
                   </p>
+                  <Shipping
+                    order={order}
+                    onSaved={(patch) =>
+                      setOrders((old) =>
+                        old.map((o) =>
+                          o.id === patch.id ? { ...o, ...patch } : o,
+                        ),
+                      )
+                    }
+                  />
                   <ul className="order-items">
                     {order.items.map((item, index) => (
                       <li key={index}>

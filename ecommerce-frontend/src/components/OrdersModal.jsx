@@ -1,3 +1,4 @@
+import Shipping from './Shipping';
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { API_ORIGIN } from '../config';
@@ -12,7 +13,11 @@ function OrdersModal({ isOpen, onClose }) {
 
   // On recharge les commandes chaque fois que la fenêtre s'ouvre
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setOrders([]);
+      return;
+    }
+    const controller = new AbortController();
 
     async function loadOrders() {
       try {
@@ -20,22 +25,26 @@ function OrdersModal({ isOpen, onClose }) {
         setError('');
 
         // Le token JWT est envoyé dans le header : c'est lui qui prouve qui tu es
-        const response = await fetch(ORDERS_URL, { headers: getAuthHeader() });
+        const response = await fetch(ORDERS_URL, {
+          headers: getAuthHeader(),
+          signal: controller.signal,
+        });
         const data = await response.json();
 
         if (!response.ok) {
           throw new Error(data.error || 'Impossible de charger tes commandes');
         }
 
-        setOrders(data);
+        if (!controller.signal.aborted) setOrders(data);
       } catch (err) {
-        setError(err.message);
+        if (!controller.signal.aborted) setError(err.message);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
     loadOrders();
+    return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
@@ -77,6 +86,7 @@ function OrdersModal({ isOpen, onClose }) {
                 <span>{formatDate(order.created_at)}</span>
               </div>
 
+              <Shipping order={order} />
               <ul className="order-items">
                 {order.items.map((item, index) => (
                   <li key={index}>

@@ -1,3 +1,4 @@
+import './Shipping.css';
 import { useState } from 'react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
@@ -28,9 +29,13 @@ function Cart({ products, refresh, isOpen, onClose, onRequireLogin }) {
       (sum, i) => sum + Math.round(Number(i.price) * 100) * i.quantity,
       0,
     ) / 100;
-  const tps = TAXES_ENABLED ? Math.round(totalPrice * 100 * 0.05) / 100 : 0;
-  const tvq = TAXES_ENABLED ? Math.round(totalPrice * 100 * 0.09975) / 100 : 0;
-  const grandTotal = totalPrice + tps + tvq;
+  const cents = Math.round(totalPrice * 100);
+  const postage = cents >= 7500 ? 0 : 999;
+  const money = (n) =>
+    (n / 100).toLocaleString('fr-CA', { style: 'currency', currency: 'CAD' });
+  const tps = TAXES_ENABLED ? Math.round(cents * 0.05) : 0;
+  const tvq = TAXES_ENABLED ? Math.round(cents * 0.09975) : 0;
+  const grandTotal = cents + postage + tps + tvq;
 
   async function handleCheckout() {
     setCheckoutError('');
@@ -50,6 +55,7 @@ function Cart({ products, refresh, isOpen, onClose, onRequireLogin }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
         body: JSON.stringify({
+          expectedTotalCents: grandTotal,
           items: items.map((item) => ({
             id: item.id,
             expectedCents: Math.round(Number(item.price) * 100),
@@ -128,25 +134,48 @@ function Cart({ products, refresh, isOpen, onClose, onRequireLogin }) {
             </div>
 
             <div className="cart-footer">
+              <section className="ca-meter">
+                <strong>Livraison au Canada uniquement</strong>
+                <progress
+                  aria-label="Seuil de livraison gratuite"
+                  max="7500"
+                  value={Math.min(7500, cents)}
+                />
+                <span aria-live="polite">
+                  {postage
+                    ? 'Encore ' +
+                      money(7500 - cents) +
+                      ' pour la livraison gratuite.'
+                    : 'Livraison gratuite obtenue !'}
+                </span>
+                <small>
+                  Gratuite dès 75 $ après remises, avant taxes. Adresse à saisir
+                  sur Stripe.
+                </small>
+              </section>
+              <div className="cart-total">
+                <span>Articles</span>
+                <span>{money(cents)}</span>
+              </div>
+              <div className="cart-total">
+                <span>Livraison</span>
+                <span>{postage ? money(postage) : 'Gratuite'}</span>
+              </div>
               {TAXES_ENABLED && (
                 <>
                   <div className="cart-total">
-                    <span>Sous-total</span>
-                    <span>{totalPrice.toFixed(2)} $</span>
-                  </div>
-                  <div className="cart-total">
                     <span>TPS (5 %)</span>
-                    <span>{tps.toFixed(2)} $</span>
+                    <span>{money(tps)}</span>
                   </div>
                   <div className="cart-total">
                     <span>TVQ (9,975 %)</span>
-                    <span>{tvq.toFixed(2)} $</span>
+                    <span>{money(tvq)}</span>
                   </div>
                 </>
               )}
-              <div className="cart-total">
-                <span>Total</span>
-                <span>{grandTotal.toFixed(2)} $</span>
+              <div className="cart-total ca-total">
+                <strong>Total (CAD)</strong>
+                <strong>{money(grandTotal)}</strong>
               </div>
               <button className="clear-btn" onClick={clearCart}>
                 Vider le panier
