@@ -13,33 +13,40 @@ const currency = new Intl.NumberFormat('fr-CA', {
   currency: 'CAD',
 });
 
-export default function ProductCard({ product }) {
-  const { name, description, price, stock, id } = product;
+export default function ProductCard({ product, saved }) {
+  const { name, description, stock, id } = product;
   const { items, addToCart } = useCart();
 
   const quantity = items.find((item) => item.id === id)?.quantity || 0;
 
   return (
     <article className="card">
-      <div className="photo">
+      <Favorite product={product} saved={saved} />
+      <a
+        href={'#produit/' + id}
+        className="photo"
+        aria-label={'Ouvrir ' + name}
+      >
         <ProductImage product={product} />
         <small className={stock > 0 ? 'available' : 'sold'}>
           {stock > 0 ? 'En stock' : 'Épuisé'}
         </small>
-      </div>
-      <h3>{name}</h3>
+      </a>
+      <h3>
+        <a href={'#produit/' + id}>{name}</a>
+      </h3>
       <p>{description}</p>
       <div className="buy">
-        <strong>{currency.format(price)}</strong>
+        <Price product={product} />
         <button
           className="primary"
-          disabled={!(stock > quantity)}
+          disabled={!(Math.min(stock, 99) > quantity)}
           onClick={() => addToCart(product)}
           aria-label={'Ajouter au panier — ' + name}
         >
           {stock <= 0 ? (
             'Indisponible'
-          ) : quantity >= stock ? (
+          ) : quantity >= Math.min(stock, 99) ? (
             'Maximum atteint'
           ) : (
             <>
@@ -79,5 +86,167 @@ export function ProductImage({ product }) {
         </span>
       )}
     </>
+  );
+}
+
+export function Heart({ filled }) {
+  return (
+    <svg
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      fill={filled ? 'currentColor' : 'none'}
+      stroke="currentColor"
+      strokeWidth="1.8"
+      aria-hidden="true"
+    >
+      <path d="M12 21 3 12C-3 5 6-1 12 6 18-1 27 5 21 12Z" />
+    </svg>
+  );
+}
+function Favorite({ saved, product }) {
+  const active = saved.ids.includes(product.id);
+  return (
+    <button
+      className="favorite"
+      aria-label={'Favori — ' + product.name}
+      aria-pressed={active}
+      onClick={() => saved.toggle(product.id)}
+    >
+      <Heart filled={active} />
+    </button>
+  );
+}
+function Price({ product }) {
+  const sale = Number(product.compare_at) > Number(product.price);
+  return (
+    <div className="pricing">
+      <strong>{currency.format(product.price)}</strong>
+      {sale && (
+        <>
+          <del>{currency.format(product.compare_at)}</del>
+          <small>Promo</small>
+        </>
+      )}
+    </div>
+  );
+}
+export function Detail({
+  product,
+  products,
+  group,
+  saved,
+  back,
+  browse,
+  openCart,
+}) {
+  const [image, setImage] = useState(0);
+  const [amount, setAmount] = useState(1);
+  const { items, addToCart } = useCart();
+  const { name, stock, id, description } = product;
+  const photos = [
+    ...new Set([product.image_url, ...(product.gallery || [])].filter(Boolean)),
+  ];
+  const left = Math.max(
+    0,
+    Math.min(99, stock) - (items.find((p) => p.id === id)?.quantity || 0),
+  );
+  const related = products.filter((p) => p.id !== id && p.stock > 0);
+  const same = related.filter((p) => group(p) === group(product));
+  const picks = (same.length ? same : related)
+    .sort(
+      (a, b) =>
+        Math.abs(a.price - product.price) - Math.abs(b.price - product.price),
+    )
+    .slice(0, 3);
+  const qty = Math.min(amount, left);
+  return (
+    <section className="detail">
+      <div className="crumb">
+        <button onClick={back}>← Retour au catalogue</button> /{' '}
+        <button onClick={() => browse(group(product))}>{group(product)}</button>
+      </div>
+      <article className="sheet">
+        <div>
+          <div className="photo">
+            <ProductImage
+              product={{ ...product, image_url: photos[image] || photos[0] }}
+            />
+          </div>
+          {photos.length > 1 && (
+            <div className="thumbs">
+              {photos.map((url, i) => (
+                <button
+                  key={url}
+                  aria-label={'Photo ' + (i + 1)}
+                  aria-pressed={i === image}
+                  onClick={() => setImage(i)}
+                >
+                  <img src={imageSrc(url)} alt="" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="details">
+          <Favorite product={product} saved={saved} />
+          <span className="ref">
+            {group(product)} · Réf. {id}
+          </span>
+          <h1>{name}</h1>
+          <Price product={product} />
+          <p>{description}</p>
+          <strong>
+            {stock > 0 ? stock + ' en stock' : 'Rupture de stock'}
+          </strong>
+          <div className="actions">
+            {left > 0 && (
+              <div className="stepper">
+                <button
+                  aria-label="Réduire la quantité"
+                  disabled={qty <= 1}
+                  onClick={() => setAmount(qty - 1)}
+                >
+                  −
+                </button>
+                <span>{qty}</span>
+                <button
+                  aria-label="Augmenter la quantité"
+                  disabled={qty >= left}
+                  onClick={() => setAmount(qty + 1)}
+                >
+                  +
+                </button>
+              </div>
+            )}
+            <button
+              className="purchase"
+              disabled={!left}
+              onClick={() => {
+                addToCart(product, qty);
+                setAmount(1);
+                openCart();
+              }}
+            >
+              {left
+                ? 'Ajouter au panier · ' + currency.format(qty * product.price)
+                : stock
+                  ? 'Maximum atteint'
+                  : 'Indisponible'}
+            </button>
+          </div>
+        </div>
+      </article>
+      {picks.length > 0 && (
+        <>
+          <h2>{same.length ? 'Dans le même rayon' : 'À découvrir aussi'}</h2>
+          <div className="grid">
+            {picks.map((p) => (
+              <ProductCard key={p.id} product={p} saved={saved} />
+            ))}
+          </div>
+        </>
+      )}
+    </section>
   );
 }

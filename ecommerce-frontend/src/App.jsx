@@ -1,6 +1,10 @@
 import Icon from './components/Icon';
 import { useState, useEffect, useRef } from 'react';
-import ProductCard, { ProductImage } from './components/ProductCard';
+import ProductCard, {
+  ProductImage,
+  Heart,
+  Detail,
+} from './components/ProductCard';
 import Cart from './components/Cart';
 import AuthModal from './components/AuthModal';
 import OrdersModal from './components/OrdersModal';
@@ -9,6 +13,7 @@ import { useCart } from './context/CartContext';
 import { useAuth } from './context/AuthContext';
 import { API_ORIGIN } from './config';
 import './App.css';
+import './Catalogue.css';
 
 const API_URL = `${API_ORIGIN}/api/products`;
 const CONFIRM_URL = `${API_ORIGIN}/api/checkout/confirm`;
@@ -123,7 +128,50 @@ function App() {
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase();
   const query = normalize(search.trim());
-  // Classement indicatif en attendant les catégories du serveur.
+  // Les anciens articles sans catégorie restent classés par nom.
+  const [hash, setHash] = useState(location.hash);
+  const [mode, setMode] = useState('');
+  const [favorites, setFavorites] = useState(() => {
+    try {
+      const ids = JSON.parse(localStorage.getItem('shopigo_favorites'));
+      return Array.isArray(ids) ? ids : [];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('shopigo_favorites', JSON.stringify(favorites));
+    } catch {
+      /* stockage privé */
+    }
+  }, [favorites]);
+  const saved = {
+    ids: favorites,
+    toggle: (id) =>
+      setFavorites((old) =>
+        old.includes(id) ? old.filter((x) => x !== id) : [...old, id],
+      ),
+  };
+  const detailId = hash.match(/^#produit\/(\d+)$/)?.[1];
+  const selected = products.find((p) => String(p.id) === detailId);
+  useEffect(() => {
+    function follow() {
+      setHash(location.hash);
+      if (location.hash.startsWith('#produit/')) window.scrollTo(0, 0);
+    }
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
+  function catalogue() {
+    if (detailId) {
+      location.hash = 'produits';
+      setHash('#produits');
+    }
+    requestAnimationFrame(() =>
+      document.getElementById('produits')?.scrollIntoView(),
+    );
+  }
   const [category, setCategory] = useState('');
   const [budget, setBudget] = useState('');
   function group(p) {
@@ -144,10 +192,11 @@ function App() {
     }))
     .filter((slide) => slide.product);
   const browse = (value) => {
+    setMode('');
     setCategory(value);
     setSearch('');
     setBudget('');
-    document.getElementById('produits').scrollIntoView();
+    catalogue();
   };
   const ranges = [
     'Tous les prix',
@@ -159,6 +208,9 @@ function App() {
     normalize(`${p.name} ${p.description || ''}`).includes(query),
   );
   visibleProducts = visibleProducts.filter((p) => {
+    if (mode === 'Favoris' && !favorites.includes(p.id)) return false;
+    if (mode === 'Promotions' && !(Number(p.compare_at) > Number(p.price)))
+      return false;
     if (category && group(p) !== category) return false;
     const price = Number(p.price);
     if (budget === '1') return price < 20;
@@ -177,6 +229,7 @@ function App() {
   });
 
   function reset() {
+    setMode('');
     setSearch('');
     setSort('new');
     setCategory('');
@@ -214,7 +267,7 @@ function App() {
             role="search"
             onSubmit={(e) => {
               e.preventDefault();
-              document.getElementById('produits').scrollIntoView();
+              catalogue();
             }}
           >
             <input
@@ -222,7 +275,13 @@ function App() {
               aria-label="Rechercher un produit"
               placeholder="Rechercher sur ShopiGo"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                if (detailId) {
+                  reset();
+                  catalogue();
+                }
+                setSearch(e.target.value);
+              }}
             />
             <button aria-label="Voir les résultats">
               <Icon name="search" />
@@ -264,6 +323,19 @@ function App() {
             </button>
           )}
           <button
+            className="favMenu"
+            aria-label="Mes favoris"
+            aria-pressed={mode === 'Favoris' && !detailId}
+            onClick={() => {
+              reset();
+              setMode(mode === 'Favoris' && !detailId ? '' : 'Favoris');
+              catalogue();
+            }}
+          >
+            <Heart filled={mode === 'Favoris'} />
+            {products.filter((p) => favorites.includes(p.id)).length}
+          </button>
+          <button
             className="bag"
             aria-label={'Panier, ' + totalItems + ' articles'}
             onClick={() => setCartOpen(true)}
@@ -275,8 +347,21 @@ function App() {
         </div>
         <nav aria-label="Rayons">
           <div className="wrap departments">
-            <button aria-pressed={!category} onClick={() => browse('')}>
+            <button
+              aria-pressed={!category && !mode}
+              onClick={() => browse('')}
+            >
               <span aria-hidden="true">☰</span> Tout le catalogue
+            </button>
+            <button
+              aria-pressed={mode === 'Promotions'}
+              onClick={() => {
+                reset();
+                setMode('Promotions');
+                catalogue();
+              }}
+            >
+              Promotions
             </button>
             {categories.map((c) => (
               <button
@@ -308,6 +393,8 @@ function App() {
         )}
 
         <Cart
+          products={products}
+          refresh={fetchProducts}
           isOpen={cartOpen}
           onClose={() => setCartOpen(false)}
           onRequireLogin={() => setAuthOpen(true)}
@@ -322,122 +409,175 @@ function App() {
           />
         )}
 
-        {!query && !category && !budget && slides.length > 0 && !error && (
-          <Discovery slides={slides} browse={browse} blocked={overlay} />
-        )}
-        <div className="layout" id="produits">
-          <aside>
-            <div className="filterHeading">
-              <strong>Filtres</strong>
-              <button onClick={reset}>Réinitialiser</button>
-            </div>
-            <div className="categoryList">
-              <h3>Rayons</h3>
-              {['', ...categories].map((c) => (
-                <button
-                  key={c}
-                  aria-pressed={category === c}
-                  onClick={() => setCategory(c)}
+        {detailId ? (
+          loading ? (
+            <p className="status">Chargement…</p>
+          ) : error ? (
+            <p className="status">
+              {error} <button onClick={fetchProducts}>Réessayer</button>
+            </p>
+          ) : selected ? (
+            <Detail
+              key={selected.id}
+              product={selected}
+              group={group}
+              products={products}
+              saved={saved}
+              back={catalogue}
+              browse={browse}
+              openCart={() => setCartOpen(true)}
+            />
+          ) : (
+            <p className="status">
+              Ce produit est introuvable.{' '}
+              <button onClick={catalogue}>Retour au catalogue</button>
+            </p>
+          )
+        ) : (
+          <>
+            {!mode &&
+              !query &&
+              !category &&
+              !budget &&
+              slides.length > 0 &&
+              !error && (
+                <Discovery slides={slides} browse={browse} blocked={overlay} />
+              )}
+            <div className="layout" id="produits">
+              <aside>
+                <div className="filterHeading">
+                  <strong>Filtres</strong>
+                  <button onClick={reset}>Réinitialiser</button>
+                </div>
+                <div className="categoryList">
+                  <h3>Rayons</h3>
+                  {['', ...categories].map((c) => (
+                    <button
+                      key={c}
+                      aria-pressed={category === c}
+                      onClick={() => setCategory(c)}
+                    >
+                      {c || 'Tous'}{' '}
+                      <span>
+                        {products.filter((p) => !c || group(p) === c).length}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <fieldset>
+                  <legend>Budget</legend>
+                  {ranges.map((label, i) => (
+                    <label key={label}>
+                      <input
+                        type="radio"
+                        name="budget"
+                        value={i}
+                        checked={Number(budget) === i}
+                        onChange={() => setBudget(i ? String(i) : '')}
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </fieldset>
+                <select
+                  className="mobileBudget"
+                  aria-label="Budget"
+                  value={budget}
+                  onChange={(e) => setBudget(e.target.value)}
                 >
-                  {c || 'Tous'}{' '}
-                  <span>
-                    {products.filter((p) => !c || group(p) === c).length}
-                  </span>
-                </button>
-              ))}
+                  {ranges.map((label, i) => (
+                    <option key={label} value={i || ''}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </aside>
+              <section className="results">
+                <div className="tools">
+                  <h2>
+                    {mode ||
+                      (query
+                        ? 'Résultats'
+                        : category || 'Tous les produits')}{' '}
+                    <small aria-live="polite">
+                      {!loading && !error && visibleProducts.length}
+                    </small>
+                  </h2>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={inStockOnly}
+                      onChange={(e) => setInStockOnly(e.target.checked)}
+                    />{' '}
+                    En stock
+                  </label>
+                  <select
+                    aria-label="Trier les produits"
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value)}
+                  >
+                    <option value="new">Nouveautés</option>
+                    <option value="price-asc">Prix croissant</option>
+                    <option value="price-desc">Prix décroissant</option>
+                    <option value="name">Nom (A à Z)</option>
+                  </select>
+                </div>
+                {(mode || category || budget || query) && (
+                  <div className="chips">
+                    {mode && (
+                      <button onClick={() => setMode('')}>{mode} ×</button>
+                    )}
+                    {category && (
+                      <button onClick={() => setCategory('')}>
+                        {category} ×
+                      </button>
+                    )}
+                    {budget && (
+                      <button onClick={() => setBudget('')}>
+                        {ranges[budget]} ×
+                      </button>
+                    )}
+                    {query && (
+                      <button onClick={() => setSearch('')}>
+                        « {search} » ×
+                      </button>
+                    )}
+                  </div>
+                )}
+                {loading ? (
+                  <p className="status">Chargement des produits…</p>
+                ) : error ? (
+                  <div className="status error">
+                    {error} <button onClick={fetchProducts}>Réessayer</button>
+                  </div>
+                ) : !products.length ? (
+                  <p className="status">
+                    Le catalogue est vide pour le moment.
+                  </p>
+                ) : !visibleProducts.length ? (
+                  <div className="status">
+                    {mode === 'Favoris' && !favorites.length
+                      ? 'Clique sur un cœur pour enregistrer un produit sur cet appareil.'
+                      : mode === 'Promotions'
+                        ? 'Aucune promotion pour cette sélection.'
+                        : 'Aucun produit trouvé.'}{' '}
+                    <button onClick={reset}>Tout afficher</button>
+                  </div>
+                ) : (
+                  <div className="grid">
+                    {visibleProducts.map((product) => (
+                      <ProductCard
+                        saved={saved}
+                        key={product.id}
+                        product={product}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
             </div>
-            <fieldset>
-              <legend>Budget</legend>
-              {ranges.map((label, i) => (
-                <label key={label}>
-                  <input
-                    type="radio"
-                    name="budget"
-                    value={i}
-                    checked={Number(budget) === i}
-                    onChange={() => setBudget(i ? String(i) : '')}
-                  />
-                  {label}
-                </label>
-              ))}
-            </fieldset>
-            <select
-              className="mobileBudget"
-              aria-label="Budget"
-              value={budget}
-              onChange={(e) => setBudget(e.target.value)}
-            >
-              {ranges.map((label, i) => (
-                <option key={label} value={i || ''}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </aside>
-          <section className="results">
-            <div className="tools">
-              <h2>
-                {query ? 'Résultats' : category || 'Tous les produits'}{' '}
-                <small aria-live="polite">
-                  {!loading && !error && visibleProducts.length}
-                </small>
-              </h2>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={inStockOnly}
-                  onChange={(e) => setInStockOnly(e.target.checked)}
-                />{' '}
-                En stock
-              </label>
-              <select
-                aria-label="Trier les produits"
-                value={sort}
-                onChange={(e) => setSort(e.target.value)}
-              >
-                <option value="new">Nouveautés</option>
-                <option value="price-asc">Prix croissant</option>
-                <option value="price-desc">Prix décroissant</option>
-                <option value="name">Nom (A à Z)</option>
-              </select>
-            </div>
-            {(category || budget || query) && (
-              <div className="chips">
-                {category && (
-                  <button onClick={() => setCategory('')}>{category} ×</button>
-                )}
-                {budget && (
-                  <button onClick={() => setBudget('')}>
-                    {ranges[budget]} ×
-                  </button>
-                )}
-                {query && (
-                  <button onClick={() => setSearch('')}>« {search} » ×</button>
-                )}
-              </div>
-            )}
-            {loading ? (
-              <p className="status">Chargement des produits…</p>
-            ) : error ? (
-              <div className="status error">
-                {error} <button onClick={fetchProducts}>Réessayer</button>
-              </div>
-            ) : !products.length ? (
-              <p className="status">Le catalogue est vide pour le moment.</p>
-            ) : !visibleProducts.length ? (
-              <div className="status">
-                Aucun produit trouvé.{' '}
-                <button onClick={reset}>Tout afficher</button>
-              </div>
-            ) : (
-              <div className="grid">
-                {visibleProducts.map((product) => (
-                  <ProductCard key={product.id} product={product} />
-                ))}
-              </div>
-            )}
-          </section>
-        </div>
+          </>
+        )}
       </main>
       <footer>
         <div className="wrap foot">

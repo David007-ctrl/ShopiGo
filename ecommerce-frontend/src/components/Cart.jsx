@@ -5,15 +5,29 @@ import { API_ORIGIN, TAXES_ENABLED } from '../config';
 
 const CHECKOUT_URL = `${API_ORIGIN}/api/checkout/create-session`;
 
-function Cart({ isOpen, onClose, onRequireLogin }) {
-  const { items, removeFromCart, updateQuantity, totalPrice, clearCart } =
-    useCart();
+function Cart({ products, refresh, isOpen, onClose, onRequireLogin }) {
+  const {
+    items: stored,
+    removeFromCart,
+    updateQuantity,
+    clearCart,
+  } = useCart();
   const { isAuthenticated, getAuthHeader } = useAuth();
   const [paying, setPaying] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
 
   if (!isOpen) return null;
 
+  const items = stored.map((item) => {
+    const live = products.find((p) => p.id === item.id);
+    return live ? { ...live, quantity: item.quantity } : { ...item, stock: 0 };
+  });
+  const invalid = items.some((i) => i.quantity > Math.min(i.stock, 99));
+  const totalPrice =
+    items.reduce(
+      (sum, i) => sum + Math.round(Number(i.price) * 100) * i.quantity,
+      0,
+    ) / 100;
   const tps = TAXES_ENABLED ? Math.round(totalPrice * 100 * 0.05) / 100 : 0;
   const tvq = TAXES_ENABLED ? Math.round(totalPrice * 100 * 0.09975) / 100 : 0;
   const grandTotal = totalPrice + tps + tvq;
@@ -31,13 +45,14 @@ function Cart({ isOpen, onClose, onRequireLogin }) {
     try {
       setPaying(true);
 
-      // On envoie seulement les id et les quantités : le backend relit les vrais prix dans la DB
+      // On envoie le prix affiché en cents pour détecter les changements : le backend relit les vrais prix dans la DB
       const response = await fetch(CHECKOUT_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
         body: JSON.stringify({
           items: items.map((item) => ({
             id: item.id,
+            expectedCents: Math.round(Number(item.price) * 100),
             quantity: item.quantity,
           })),
         }),
@@ -46,6 +61,7 @@ function Cart({ isOpen, onClose, onRequireLogin }) {
       const data = await response.json();
 
       if (!response.ok) {
+        if (response.status === 409) refresh();
         throw new Error(data.error || 'Erreur lors du paiement');
       }
 
@@ -76,6 +92,11 @@ function Cart({ isOpen, onClose, onRequireLogin }) {
                 <div key={item.id} className="cart-item">
                   <div className="cart-item-info">
                     <h4>{item.name}</h4>
+                    {item.quantity > Math.min(item.stock, 99) && (
+                      <small>
+                        Quantité indisponible. Réduis-la ou retire cet article.
+                      </small>
+                    )}
                     <span className="cart-item-price">
                       {Number(item.price).toFixed(2)} $
                     </span>
@@ -89,7 +110,7 @@ function Cart({ isOpen, onClose, onRequireLogin }) {
                     </button>
                     <span>{item.quantity}</span>
                     <button
-                      disabled={item.quantity >= item.stock}
+                      disabled={item.quantity >= Math.min(99, item.stock)}
                       onClick={() => updateQuantity(item.id, item.quantity + 1)}
                     >
                       +
@@ -134,7 +155,7 @@ function Cart({ isOpen, onClose, onRequireLogin }) {
               <button
                 className="checkout-btn"
                 onClick={handleCheckout}
-                disabled={paying}
+                disabled={paying || invalid}
               >
                 {paying
                   ? 'Redirection vers Stripe...'

@@ -22,7 +22,9 @@ export function CartProvider({ children }) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
   }, [items]);
 
-  function addToCart(product) {
+  function addToCart(product, amount = 1) {
+    const limit = Math.min(99, Number(product.stock));
+    if (!Number.isInteger(amount) || amount < 1 || !(limit > 0)) return;
     setItems((current) => {
       const existing = current.find((item) => item.id === product.id);
 
@@ -30,13 +32,13 @@ export function CartProvider({ children }) {
         // Si le produit est déjà dans le panier, on augmente juste la quantité
         return current.map((item) =>
           item.id === product.id
-            ? { ...item, quantity: item.quantity + 1 }
-            : item
+            ? { ...product, quantity: Math.min(limit, item.quantity + amount) }
+            : item,
         );
       }
 
       // Sinon on l'ajoute avec quantité 1
-      return [...current, { ...product, quantity: 1 }];
+      return [...current, { ...product, quantity: Math.min(limit, amount) }];
     });
   }
 
@@ -52,8 +54,8 @@ export function CartProvider({ children }) {
 
     setItems((current) =>
       current.map((item) =>
-        item.id === productId ? { ...item, quantity } : item
-      )
+        item.id === productId ? { ...item, quantity } : item,
+      ),
     );
   }
 
@@ -65,7 +67,7 @@ export function CartProvider({ children }) {
   const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
   const totalPrice = items.reduce(
     (sum, item) => sum + Number(item.price) * item.quantity,
-    0
+    0,
   );
 
   const value = {
@@ -85,7 +87,9 @@ export function CartProvider({ children }) {
 export function useCart() {
   const context = useContext(CartContext);
   if (!context) {
-    throw new Error('useCart doit être utilisé à l\'intérieur d\'un CartProvider');
+    throw new Error(
+      "useCart doit être utilisé à l'intérieur d'un CartProvider",
+    );
   }
   return context;
 }

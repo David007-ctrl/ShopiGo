@@ -9,7 +9,16 @@ const UPLOAD_URL = `${API_ORIGIN}/api/uploads`;
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 5 Mo (le backend vérifie aussi)
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 
-const EMPTY_FORM = { name: '', description: '', price: '', stock: '', image_url: '' };
+const EMPTY_FORM = {
+  category: '',
+  gallery: [],
+  compare_at: '',
+  name: '',
+  description: '',
+  price: '',
+  stock: '',
+  image_url: '',
+};
 
 function AdminPanel({ isOpen, onClose, onProductsChanged }) {
   const [tab, setTab] = useState('products'); // 'products' ou 'orders'
@@ -45,12 +54,17 @@ function AdminPanel({ isOpen, onClose, onProductsChanged }) {
   async function loadOrders() {
     try {
       // Cette route exige un token ET le rôle admin (le backend refuse sinon avec une erreur 403)
-      const response = await fetch(ADMIN_ORDERS_URL, { headers: getAuthHeader() });
+      const response = await fetch(ADMIN_ORDERS_URL, {
+        headers: getAuthHeader(),
+      });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
       setOrders(data);
     } catch (err) {
-      setMessage({ type: 'error', text: err.message || 'Impossible de charger les commandes' });
+      setMessage({
+        type: 'error',
+        text: err.message || 'Impossible de charger les commandes',
+      });
     }
   }
 
@@ -58,14 +72,17 @@ function AdminPanel({ isOpen, onClose, onProductsChanged }) {
     setForm({ ...form, [e.target.name]: e.target.value });
   }
 
-  async function handleImageChange(e) {
+  async function handleImageChange(e, extra = false) {
     const file = e.target.files[0];
     e.target.value = ''; // permet de re-choisir le même fichier plus tard
     if (!file) return;
 
     // Vérifications rapides côté navigateur (le backend refait les vraies vérifications)
     if (!ALLOWED_TYPES.includes(file.type)) {
-      setMessage({ type: 'error', text: 'Format non accepté (JPG, PNG, GIF ou WEBP seulement)' });
+      setMessage({
+        type: 'error',
+        text: 'Format non accepté (JPG, PNG, GIF ou WEBP seulement)',
+      });
       return;
     }
     if (file.size > MAX_IMAGE_SIZE) {
@@ -88,10 +105,15 @@ function AdminPanel({ isOpen, onClose, onProductsChanged }) {
       });
       const data = await response.json();
 
-      if (!response.ok) throw new Error(data.error || "Erreur lors de l'envoi de l'image");
+      if (!response.ok)
+        throw new Error(data.error || "Erreur lors de l'envoi de l'image");
 
       // On garde l'adresse de l'image dans le formulaire : elle sera enregistrée avec le produit
-      setForm((current) => ({ ...current, image_url: data.url }));
+      setForm((current) =>
+        extra
+          ? { ...current, gallery: [...current.gallery, data.url] }
+          : { ...current, image_url: data.url },
+      );
     } catch (err) {
       setMessage({ type: 'error', text: err.message });
     } finally {
@@ -101,8 +123,12 @@ function AdminPanel({ isOpen, onClose, onProductsChanged }) {
 
   function startEdit(product) {
     setEditingId(product.id);
+    document.querySelector('.admin-form')?.scrollIntoView({ block: 'start' });
     setForm({
       name: product.name,
+      category: product.category || '',
+      gallery: product.gallery || [],
+      compare_at: product.compare_at ?? '',
       description: product.description || '',
       price: String(product.price),
       stock: String(product.stock),
@@ -124,16 +150,28 @@ function AdminPanel({ isOpen, onClose, onProductsChanged }) {
 
     try {
       const isEditing = editingId !== null;
-      const response = await fetch(isEditing ? `${PRODUCTS_URL}/${editingId}` : PRODUCTS_URL, {
-        method: isEditing ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
-        body: JSON.stringify(form),
-      });
+      const response = await fetch(
+        isEditing ? `${PRODUCTS_URL}/${editingId}` : PRODUCTS_URL,
+        {
+          method: isEditing ? 'PUT' : 'POST',
+          headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+          body: JSON.stringify({
+            ...form,
+            category: form.category.trim(),
+            image_url: form.image_url || form.gallery[0] || '',
+            gallery: form.image_url ? form.gallery : form.gallery.slice(1),
+          }),
+        },
+      );
       const data = await response.json();
 
-      if (!response.ok) throw new Error(data.error || 'Erreur lors de la sauvegarde');
+      if (!response.ok)
+        throw new Error(data.error || 'Erreur lors de la sauvegarde');
 
-      setMessage({ type: 'success', text: isEditing ? 'Produit modifié ✓' : 'Produit ajouté ✓' });
+      setMessage({
+        type: 'success',
+        text: isEditing ? 'Produit modifié ✓' : 'Produit ajouté ✓',
+      });
       setEditingId(null);
       setForm(EMPTY_FORM);
       await loadProducts();
@@ -147,7 +185,12 @@ function AdminPanel({ isOpen, onClose, onProductsChanged }) {
 
   async function handleDelete(product) {
     // confirm() affiche une boîte "OK / Annuler" : on évite de supprimer par accident
-    if (!window.confirm(`Supprimer « ${product.name} » ? Cette action est définitive.`)) return;
+    if (
+      !window.confirm(
+        `Supprimer « ${product.name} » ? Cette action est définitive.`,
+      )
+    )
+      return;
 
     try {
       const response = await fetch(`${PRODUCTS_URL}/${product.id}`, {
@@ -156,7 +199,8 @@ function AdminPanel({ isOpen, onClose, onProductsChanged }) {
       });
       const data = await response.json();
 
-      if (!response.ok) throw new Error(data.error || 'Erreur lors de la suppression');
+      if (!response.ok)
+        throw new Error(data.error || 'Erreur lors de la suppression');
 
       setMessage({ type: 'success', text: 'Produit supprimé ✓' });
       if (editingId === product.id) cancelEdit();
@@ -179,46 +223,141 @@ function AdminPanel({ isOpen, onClose, onProductsChanged }) {
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-panel admin-panel" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-panel admin-panel"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
           <h2>Administration</h2>
-          <button className="close-btn" onClick={onClose}>×</button>
+          <button className="close-btn" onClick={onClose}>
+            ×
+          </button>
         </div>
 
         <div className="admin-tabs">
-          <button className={tab === 'products' ? 'active' : ''} onClick={() => setTab('products')}>
+          <button
+            className={tab === 'products' ? 'active' : ''}
+            onClick={() => setTab('products')}
+          >
             Produits ({products.length})
           </button>
-          <button className={tab === 'orders' ? 'active' : ''} onClick={() => setTab('orders')}>
+          <button
+            className={tab === 'orders' ? 'active' : ''}
+            onClick={() => setTab('orders')}
+          >
             Commandes ({orders.length})
           </button>
         </div>
 
-        {message && <p className={message.type === 'error' ? 'auth-error' : 'admin-success'}>{message.text}</p>}
+        {message && (
+          <p
+            className={
+              message.type === 'error' ? 'auth-error' : 'admin-success'
+            }
+          >
+            {message.text}
+          </p>
+        )}
 
         {tab === 'products' && (
           <>
             <form className="admin-form" onSubmit={handleSubmit}>
-              <h3>{editingId !== null ? 'Modifier le produit' : 'Ajouter un produit'}</h3>
+              <h3>
+                {editingId !== null
+                  ? 'Modifier le produit'
+                  : 'Ajouter un produit'}
+              </h3>
 
               <div className="form-field">
                 <label>Nom</label>
-                <input name="name" value={form.name} onChange={handleChange} required maxLength={255} />
+                <input
+                  name="name"
+                  value={form.name}
+                  onChange={handleChange}
+                  required
+                  maxLength={255}
+                />
               </div>
 
               <div className="form-field">
                 <label>Description</label>
-                <input name="description" value={form.description} onChange={handleChange} />
+                <textarea
+                  name="description"
+                  rows={4}
+                  aria-label="Description"
+                  value={form.description}
+                  onChange={handleChange}
+                />
+              </div>
+              <div className="form-field">
+                <label htmlFor="category">Catégorie · choisir ou créer</label>
+                <input
+                  id="category"
+                  name="category"
+                  list="categories"
+                  maxLength={60}
+                  value={form.category}
+                  placeholder="Automatique si vide"
+                  onChange={handleChange}
+                />
+                <datalist id="categories">
+                  {[
+                    ...new Set([
+                      'Audio',
+                      'Charge et câbles',
+                      'Auto',
+                      'Accessoires',
+                      'Informatique',
+                      ...products.map((p) => p.category).filter(Boolean),
+                    ]),
+                  ].map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
+              </div>
+              <div className="form-field">
+                <label htmlFor="reference">
+                  Prix de référence en $ (facultatif, affiché barré)
+                </label>
+                <input
+                  id="reference"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  name="compare_at"
+                  value={form.compare_at}
+                  onChange={handleChange}
+                />
+                <small>
+                  Indique uniquement un prix antérieur réel. Pour terminer une
+                  promotion, rétablis le prix de vente et vide ce champ.
+                </small>
               </div>
 
               <div className="admin-form-row">
                 <div className="form-field">
-                  <label>Prix ($)</label>
-                  <input name="price" type="number" step="0.01" min="0" value={form.price} onChange={handleChange} required />
+                  <label>Prix de vente ($)</label>
+                  <input
+                    name="price"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={form.price}
+                    onChange={handleChange}
+                    required
+                  />
                 </div>
                 <div className="form-field">
                   <label>Stock</label>
-                  <input name="stock" type="number" step="1" min="0" value={form.stock} onChange={handleChange} required />
+                  <input
+                    name="stock"
+                    type="number"
+                    step="1"
+                    min="0"
+                    value={form.stock}
+                    onChange={handleChange}
+                    required
+                  />
                 </div>
               </div>
 
@@ -228,7 +367,10 @@ function AdminPanel({ isOpen, onClose, onProductsChanged }) {
                 {form.image_url && (
                   <div className="image-preview">
                     <img src={imageSrc(form.image_url)} alt="Aperçu" />
-                    <button type="button" onClick={() => setForm({ ...form, image_url: '' })}>
+                    <button
+                      type="button"
+                      onClick={() => setForm({ ...form, image_url: '' })}
+                    >
                       Retirer l'image
                     </button>
                   </div>
@@ -240,17 +382,69 @@ function AdminPanel({ isOpen, onClose, onProductsChanged }) {
                   onChange={handleImageChange}
                   disabled={uploading}
                 />
-                {uploading && <span className="upload-hint">Envoi de l'image...</span>}
-                <span className="upload-hint">JPG, PNG, GIF ou WEBP, 5 Mo maximum. Tu peux aussi coller une adresse web :</span>
-                <input name="image_url" value={form.image_url} onChange={handleChange} placeholder="https://..." />
+                {uploading && (
+                  <span className="upload-hint">Envoi de l'image...</span>
+                )}
+                <span className="upload-hint">
+                  JPG, PNG, GIF ou WEBP, 5 Mo maximum. Tu peux aussi coller une
+                  adresse web :
+                </span>
+                <input
+                  name="image_url"
+                  value={form.image_url}
+                  onChange={handleChange}
+                  placeholder="https://..."
+                />
               </div>
 
+              <div className="form-field">
+                <label htmlFor="extra">
+                  Photos supplémentaires ({form.gallery.length}/5)
+                </label>
+                <input
+                  id="extra"
+                  type="file"
+                  disabled={uploading || saving || form.gallery.length >= 5}
+                  accept="image/jpeg,image/png,image/gif,image/webp"
+                  onChange={(e) => handleImageChange(e, true)}
+                />
+                {form.gallery.map((url, i) => (
+                  <div className="image-preview" key={i}>
+                    <img alt={'Photo ' + (i + 2)} src={imageSrc(url)} />
+                    <button
+                      type="button"
+                      disabled={uploading}
+                      onClick={() =>
+                        setForm({
+                          ...form,
+                          gallery: form.gallery.filter((_, j) => j !== i),
+                        })
+                      }
+                    >
+                      Retirer
+                    </button>
+                  </div>
+                ))}
+              </div>
               <div className="admin-form-actions">
-                <button type="submit" className="submit-btn" disabled={saving || uploading}>
-                  {saving ? 'Sauvegarde...' : editingId !== null ? 'Enregistrer' : 'Ajouter'}
+                <button
+                  type="submit"
+                  className="submit-btn"
+                  disabled={saving || uploading}
+                >
+                  {saving
+                    ? 'Sauvegarde...'
+                    : editingId !== null
+                      ? 'Enregistrer'
+                      : 'Ajouter'}
                 </button>
                 {editingId !== null && (
-                  <button type="button" className="clear-btn" onClick={cancelEdit}>
+                  <button
+                    type="button"
+                    className="clear-btn"
+                    disabled={uploading || saving}
+                    onClick={cancelEdit}
+                  >
                     Annuler
                   </button>
                 )}
@@ -268,11 +462,18 @@ function AdminPanel({ isOpen, onClose, onProductsChanged }) {
               </thead>
               <tbody>
                 {products.map((product) => (
-                  <tr key={product.id} className={editingId === product.id ? 'editing' : ''}>
+                  <tr
+                    key={product.id}
+                    className={editingId === product.id ? 'editing' : ''}
+                  >
                     <td>
                       <div className="admin-product-cell">
                         {product.image_url ? (
-                          <img src={imageSrc(product.image_url)} alt="" className="admin-thumb" />
+                          <img
+                            src={imageSrc(product.image_url)}
+                            alt=""
+                            className="admin-thumb"
+                          />
                         ) : (
                           <div className="admin-thumb empty" />
                         )}
@@ -280,10 +481,22 @@ function AdminPanel({ isOpen, onClose, onProductsChanged }) {
                       </div>
                     </td>
                     <td>{Number(product.price).toFixed(2)} $</td>
-                    <td className={product.stock === 0 ? 'low-stock' : ''}>{product.stock}</td>
+                    <td className={product.stock === 0 ? 'low-stock' : ''}>
+                      {product.stock}
+                    </td>
                     <td className="admin-row-actions">
-                      <button onClick={() => startEdit(product)}>Modifier</button>
-                      <button className="danger" onClick={() => handleDelete(product)}>Supprimer</button>
+                      <button
+                        disabled={uploading || saving}
+                        onClick={() => startEdit(product)}
+                      >
+                        Modifier
+                      </button>
+                      <button
+                        className="danger"
+                        onClick={() => handleDelete(product)}
+                      >
+                        Supprimer
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -295,11 +508,14 @@ function AdminPanel({ isOpen, onClose, onProductsChanged }) {
         {tab === 'orders' && (
           <>
             <p className="admin-summary">
-              {orders.length} commande{orders.length !== 1 ? 's' : ''} payée{orders.length !== 1 ? 's' : ''}
+              {orders.length} commande{orders.length !== 1 ? 's' : ''} payée
+              {orders.length !== 1 ? 's' : ''}
               {' · '}Revenus : <strong>{revenue.toFixed(2)} $</strong>
             </p>
 
-            {orders.length === 0 && <p className="cart-empty">Aucune commande pour l'instant.</p>}
+            {orders.length === 0 && (
+              <p className="cart-empty">Aucune commande pour l'instant.</p>
+            )}
 
             <div className="orders-list">
               {orders.map((order) => (
@@ -314,8 +530,12 @@ function AdminPanel({ isOpen, onClose, onProductsChanged }) {
                   <ul className="order-items">
                     {order.items.map((item, index) => (
                       <li key={index}>
-                        <span>{item.quantity} × {item.name}</span>
-                        <span>{(Number(item.price) * item.quantity).toFixed(2)} $</span>
+                        <span>
+                          {item.quantity} × {item.name}
+                        </span>
+                        <span>
+                          {(Number(item.price) * item.quantity).toFixed(2)} $
+                        </span>
                       </li>
                     ))}
                   </ul>
