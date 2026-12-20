@@ -19,7 +19,7 @@ const TPS_RATE = 0.05;
 const TVQ_RATE = 0.09975;
 
 // POST /api/checkout/create-session
-// Le frontend envoie seulement { items: [{ id, quantity }] }.
+// Le frontend peut aussi indiquer expectedCents pour vérifier le prix de chaque ligne. Format minimal { items: [{ id, quantity }] }.
 // Les PRIX sont relus dans la base de données : on ne fait jamais confiance au prix envoyé par le navigateur.
 router.post('/create-session', authenticateToken, async (req, res) => {
   try {
@@ -56,6 +56,10 @@ router.post('/create-session', authenticateToken, async (req, res) => {
       }
 
       const unitPrice = Number(product.price);
+      // Un changement de prix nécessite une nouvelle validation par le client.
+      if (item.expectedCents !== undefined && item.expectedCents !== Math.round(unitPrice*100)) {
+        return res.status(409).json({error:'Le prix a changé. Vérifie le nouveau total avant de continuer.'});
+      }
       total += unitPrice * item.quantity;
 
       lineItems.push({
