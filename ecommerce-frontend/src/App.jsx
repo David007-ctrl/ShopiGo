@@ -1,3 +1,4 @@
+import {ReviewProvider} from './components/Reviews';
 import useFavorites from './useFavorites';
 import Icon from './components/Icon';
 import { useState, useEffect, useRef } from 'react';
@@ -405,6 +406,7 @@ function App() {
             </p>
           ) : selected ? (
             <Detail
+              onLogin={()=>setAuthOpen(true)}
               key={selected.id}
               product={selected}
               group={group}
@@ -619,7 +621,9 @@ function App() {
     </div>
   );
 }
-export default App;
+export default function Shop(){
+  return <ReviewProvider><App /></ReviewProvider>;
+}
 
 function Discovery({ slides, browse, blocked }) {
   const count = slides.length;

@@ -1,3 +1,4 @@
+import { Rating, Reviews } from './Reviews';
 import { useState } from 'react';
 import { useCart } from '../context/CartContext';
 import { imageSrc } from '../config';
@@ -35,6 +36,7 @@ export default function ProductCard({ product, saved }) {
       <h3>
         <a href={'#produit/' + id}>{name}</a>
       </h3>
+      <Rating id={id} />
       <p>{description}</p>
       <div className="buy">
         <Price product={product} />
@@ -140,6 +142,7 @@ export function Detail({
   back,
   browse,
   openCart,
+  onLogin,
 }) {
   const [image, setImage] = useState(0);
   const [amount, setAmount] = useState(1);
@@ -195,6 +198,7 @@ export function Detail({
             {group(product)} · Réf. {id}
           </span>
           <h1>{name}</h1>
+          <Rating id={id} />
           <Price product={product} />
           <p>{description}</p>
           <strong>
@@ -238,6 +242,7 @@ export function Detail({
           </div>
         </div>
       </article>
+      <Reviews id={id} onLogin={onLogin} />
       {picks.length > 0 && (
         <>
           <h2>{same.length ? 'Dans le même rayon' : 'À découvrir aussi'}</h2>
