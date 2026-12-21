@@ -1,0 +1,76 @@
+/* La vue principale reste affichée pendant le chargement de la galerie. */
+.sg-views {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.photo > .sg-views {
+  position: absolute;
+  inset: 0;
+}
+#haut .sg-views > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: contain;
+  object-position: center;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+.sg-views .sg-next,
+.sg-views[data-preview='true'] .sg-first {
+  opacity: 0;
+}
+.sg-views[data-preview='true'] .sg-next {
+  opacity: 1;
+}
+.card .photo > small {
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Le support blanc reste centré dans les anneaux et ne rogne pas la photo. */
+.discovery .slides .feature .spot {
+  transform: none;
+  min-width: 0;
+  align-self: center;
+}
+.discovery .spot > .sg-views {
+  width: min(100%, 178px);
+  aspect-ratio: 1;
+  background: white;
+  border-radius: 22px;
+  box-shadow: 0 5px 14px #143c5514;
+}
+#haut .discovery .spot .sg-views > img {
+  padding: 6%;
+  border-radius: 0;
+}
+@media (min-width: 1101px) {
+  .discovery:has(.rotation) .slides .feature .spot {
+    transform: translateY(16px);
+  }
+}
+@media (max-width: 720px) {
+  .discovery .slides .feature .spot {
+    height: auto;
+    width: 32%;
+    max-width: 144px;
+    padding-block: 12px;
+  }
+  .discovery .spot > .sg-views {
+    border-radius: 14px;
+  }
+}
+@media (max-width: 590px) {
+  .card .photo > .sg-views {
+    top: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #haut .sg-views > img {
+    transition: none;
+  }
+}

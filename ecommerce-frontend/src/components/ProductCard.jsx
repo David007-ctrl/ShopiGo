@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useCart } from '../context/CartContext';
 import { imageSrc } from '../config';
 import Icon from './Icon';
+import './ProductPhotos.css';
 
 const examples = [
   'Écouteurs sans fil',
@@ -99,38 +100,101 @@ function AdaptiveImage({ url, priority = false, sizes, ...props }) {
   );
 }
 
+function PhotoPair({
+  primary,
+  alternatives,
+  name,
+  sizes,
+  priority,
+  onFailure,
+}) {
+  const [hover, setHover] = useState(false);
+  const [requested, setRequested] = useState(false);
+  const [invalid, setInvalid] = useState([]);
+  const [loaded, setLoaded] = useState(null);
+  const next = alternatives.find((url) => !invalid.includes(url));
+  const show = Boolean(hover && next && loaded === next);
+
+  function enter(event) {
+    if (event.pointerType !== 'mouse' || !next) return;
+    setRequested(true);
+    setHover(true);
+  }
+
+  return (
+    <div
+      className="sg-views"
+      data-preview={show}
+      onPointerEnter={enter}
+      onPointerCancel={() => setHover(false)}
+      onPointerLeave={() => setHover(false)}
+    >
+      <AdaptiveImage
+        url={primary}
+        sizes={sizes}
+        priority={priority}
+        className="sg-first"
+        alt={name}
+        onError={onFailure}
+      />
+      {requested && next && (
+        <AdaptiveImage
+          key={next}
+          url={next}
+          sizes={sizes}
+          className="sg-next"
+          aria-hidden="true"
+          alt=""
+          onLoad={() => setLoaded(next)}
+          onError={() => setInvalid((old) => [...old, next])}
+        />
+      )}
+    </div>
+  );
+}
+
 export function ProductImage({
   product,
   priority,
+  preview = true,
   sizes = '(max-width:590px) 34vw, (max-width:920px) 44vw, 360px',
 }) {
-  const { name, image_url } = product;
-  const [failed, setFailed] = useState(null);
+  const { name, image_url, gallery } = product;
+  const [failed, setFailed] = useState([]);
+  const photos = [
+    ...new Set(
+      [image_url, ...(Array.isArray(gallery) ? gallery : [])]
+        .filter((url) => typeof url === 'string' && url.trim())
+        .map((url) => url.trim()),
+    ),
+  ].filter((url) => !failed.includes(url));
+  const [primary, ...more] = photos;
   const example = examples.indexOf(name);
+  if (primary)
+    return (
+      <PhotoPair
+        key={primary}
+        primary={primary}
+        alternatives={preview ? more : []}
+        name={name}
+        priority={priority}
+        sizes={sizes}
+        onFailure={() => setFailed((old) => [...old, primary])}
+      />
+    );
+  if (!image_url && example >= 0)
+    return (
+      <div
+        className="example"
+        style={{ backgroundPositionX: example * 50 + '%' }}
+        role="img"
+        aria-label={'Illustration de démonstration — ' + name}
+      />
+    );
   return (
-    <>
-      {image_url && failed !== image_url ? (
-        <AdaptiveImage
-          key={image_url}
-          url={image_url}
-          sizes={sizes}
-          priority={priority}
-          alt={name}
-          onError={() => setFailed(image_url)}
-        />
-      ) : !image_url && example >= 0 ? (
-        <div
-          className="example"
-          style={{ backgroundPositionX: example * 50 + '%' }}
-          role="img"
-          aria-label={'Illustration de démonstration — ' + name}
-        />
-      ) : (
-        <span>
-          <Icon name="photo" /> Photo à venir
-        </span>
-      )}
-    </>
+    <span>
+      <Icon name="photo" /> Photo à venir
+    </span>
   );
 }
 
@@ -218,6 +282,7 @@ export function Detail({
           <div className="photo">
             <ProductImage
               priority
+              preview={image === 0}
               sizes="(max-width:740px) 90vw, 48vw"
               product={{ ...product, image_url: photos[image] || photos[0] }}
             />
