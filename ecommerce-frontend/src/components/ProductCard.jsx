@@ -109,6 +109,7 @@ function Favorite({ saved, product }) {
   return (
     <button
       className="favorite"
+      disabled={saved.disabled}
       aria-label={'Favori — ' + product.name}
       aria-pressed={active}
       onClick={() => saved.toggle(product.id)}

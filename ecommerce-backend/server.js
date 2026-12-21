@@ -3,6 +3,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import productsRouter from './routes/products.js';
 import authRouter from './routes/auth.js';
+import favoritesRouter from './routes/favorites.js';
 import checkoutRouter, { stripeWebhook } from './routes/checkout.js';
 import ordersRouter from './routes/orders.js';
 import adminRouter from './routes/admin.js';
@@ -36,6 +37,7 @@ app.use('/api/products', productsRouter);
 
 // Routes d'authentification (register/login publiques, /me protégée)
 app.use('/api/auth', authRouter);
+app.use('/api/favorites', favoritesRouter);
 
 // Paiement Stripe (protégé : il faut être connecté)
 app.use('/api/checkout', checkoutRouter);

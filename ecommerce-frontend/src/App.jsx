@@ -1,3 +1,4 @@
+import useFavorites from './useFavorites';
 import Icon from './components/Icon';
 import { useState, useEffect, useRef } from 'react';
 import ProductCard, {
@@ -131,28 +132,8 @@ function App() {
   // Les anciens articles sans catégorie restent classés par nom.
   const [hash, setHash] = useState(location.hash);
   const [mode, setMode] = useState('');
-  const [favorites, setFavorites] = useState(() => {
-    try {
-      const ids = JSON.parse(localStorage.getItem('shopigo_favorites'));
-      return Array.isArray(ids) ? ids : [];
-    } catch {
-      return [];
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem('shopigo_favorites', JSON.stringify(favorites));
-    } catch {
-      /* stockage privé */
-    }
-  }, [favorites]);
-  const saved = {
-    ids: favorites,
-    toggle: (id) =>
-      setFavorites((old) =>
-        old.includes(id) ? old.filter((x) => x !== id) : [...old, id],
-      ),
-  };
+  const saved = useFavorites();
+  const favorites = saved.ids;
   const detailId = hash.match(/^#produit\/(\d+)$/)?.[1];
   const selected = products.find((p) => String(p.id) === detailId);
   useEffect(() => {
@@ -385,6 +366,12 @@ function App() {
         </nav>
       </header>
       <main className="wrap">
+        {saved.message && (
+          <div role="alert" className="banner error">
+            <span>{saved.message}</span>
+            {user && <button onClick={saved.reload}>Réessayer</button>}
+          </div>
+        )}
         {banner && (
           <div className={`banner ${banner.type}`}>
             <span>{banner.text}</span>
@@ -493,6 +480,40 @@ function App() {
                 </select>
               </aside>
               <section className="results">
+                {mode === 'Favoris' && (
+                  <div
+                    role="status"
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      gap: 12,
+                      background: '#ddfaef',
+                      color: '#12362c',
+                      padding: 14,
+                      borderRadius: 12,
+                      marginBottom: 16,
+                    }}
+                  >
+                    <span style={{ flex: '1 1 180px' }}>
+                      {saved.busy
+                        ? 'Mise à jour…'
+                        : saved.message ||
+                          (user
+                            ? 'Favoris de mon compte'
+                            : 'Favoris de ce navigateur · Liste séparée de ton compte')}
+                    </span>
+                    {user && (
+                      <button
+                        type="button"
+                        disabled={saved.busy}
+                        onClick={saved.reload}
+                      >
+                        Actualiser
+                      </button>
+                    )}
+                  </div>
+                )}
                 <div className="tools">
                   <h2>
                     {mode ||
@@ -556,11 +577,13 @@ function App() {
                   </p>
                 ) : !visibleProducts.length ? (
                   <div className="status">
-                    {mode === 'Favoris' && !favorites.length
-                      ? 'Clique sur un cœur pour enregistrer un produit sur cet appareil.'
-                      : mode === 'Promotions'
-                        ? 'Aucune promotion pour cette sélection.'
-                        : 'Aucun produit trouvé.'}{' '}
+                    {mode === 'Favoris' && saved.disabled
+                      ? 'Liste en attente de synchronisation.'
+                      : mode === 'Favoris' && !favorites.length
+                        ? 'Clique sur un cœur pour ajouter un produit à tes favoris.'
+                        : mode === 'Promotions'
+                          ? 'Aucune promotion pour cette sélection.'
+                          : 'Aucun produit trouvé.'}{' '}
                     <button onClick={reset}>Tout afficher</button>
                   </div>
                 ) : (
