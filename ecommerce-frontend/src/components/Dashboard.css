@@ -1,0 +1,163 @@
+.admin-panel:has(.sgStats) {
+  width: 1000px;
+}
+.admin-panel .admin-tabs {
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.admin-panel .admin-tabs button {
+  padding: 10px;
+}
+.sgStats {
+  display: grid;
+  gap: 15px;
+  font-size: 14px;
+  color: #152629;
+  grid-template-columns: minmax(0, 1fr);
+  font-variant-numeric: tabular-nums;
+}
+.sgStats small,
+.sgAxis,
+.sgStats p {
+  color: #58666c;
+  line-height: 1.5;
+  font-size: 12px;
+}
+.sgHeading,
+.sgHeading > div:last-child,
+.sgAxis,
+.sgQueue,
+.sgRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sgHeading h3 {
+  font-size: 23px;
+  margin-bottom: 4px;
+}
+.sgStats select,
+.sgHeading button,
+.sgQueue button {
+  background: white;
+  border: 1px solid #d3e0dc;
+  border-radius: 9px;
+  padding: 9px 12px;
+  color: #132926;
+  font-weight: 600;
+}
+.sgNumbers,
+.sgSplit {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.sgNumbers > div {
+  background: #f0f6f4;
+  padding: 16px;
+  border-radius: 13px;
+  font-size: 13px;
+}
+.sgNumbers strong {
+  display: block;
+  margin-top: 9px;
+  font-size: clamp(16px, 2vw, 23px);
+  letter-spacing: -0.5px;
+  overflow-wrap: anywhere;
+}
+.sgNumbers > div:first-child {
+  background: #121416;
+  color: #79e8af;
+}
+.sgBox {
+  border: 1px solid #dbe5e0;
+  border-radius: 14px;
+  padding: 17px;
+  min-width: 0;
+}
+.sgBox h4 {
+  font-size: 15px;
+}
+.sgBox p {
+  margin-top: 12px;
+}
+.sgHeading span {
+  font-size: 13px;
+  color: #156046;
+}
+.sgBars {
+  height: 140px;
+  display: flex;
+  background: repeating-linear-gradient(
+    to top,
+    #edf1ef 0 1px,
+    transparent 1px 35px
+  );
+  margin: 16px 0 6px;
+}
+.sgBars button {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  align-items: end;
+  min-width: 0;
+  height: 100%;
+}
+.sgBars i {
+  width: 74%;
+  max-width: 55px;
+  background: #7ce3b5;
+  border-radius: 5px 5px 0 0;
+}
+.sgBars button[aria-pressed='true'] i {
+  background: #116249;
+}
+.sgSplit {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.sgRow {
+  padding-top: 11px;
+  margin-top: 11px;
+  border-top: 1px solid #e9f0eb;
+  overflow-wrap: anywhere;
+}
+.sgRow b {
+  font-size: 12px;
+}
+.sgLow {
+  color: #864b00;
+}
+.sgOut {
+  color: #aa1638;
+}
+.sgQueue {
+  background: #d9f9e9;
+  padding: 12px 16px;
+  border-radius: 12px;
+}
+.sgQueue button {
+  color: white;
+  background: #152629;
+}
+@media (max-width: 700px) {
+  .sgNumbers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .sgSplit {
+    grid-template-columns: 1fr;
+  }
+  .sgNumbers > div,
+  .sgBox {
+    padding: 11px;
+  }
+  .admin-panel .admin-tabs button {
+    font-size: 12px;
+    padding: 7px 4px;
+  }
+  .sgBars {
+    height: 100px;
+  }
+}

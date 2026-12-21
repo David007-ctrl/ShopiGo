@@ -1,3 +1,4 @@
+import Dashboard from './Dashboard';
 import Shipping from './Shipping';
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
@@ -22,7 +23,10 @@ const EMPTY_FORM = {
 };
 
 function AdminPanel({ isOpen, onClose, onProductsChanged }) {
-  const [tab, setTab] = useState('products'); // 'products' ou 'orders'
+  const [tab, setTab] = useState('stats');
+  const [busy, setBusy] = useState(true);
+  const [preparing, setPreparing] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -35,19 +39,28 @@ function AdminPanel({ isOpen, onClose, onProductsChanged }) {
   // Chaque fois que le panneau s'ouvre, on recharge les données fraîches
   useEffect(() => {
     if (isOpen) {
-      loadProducts();
-      loadOrders();
+      setTab('stats');
+      reload();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   if (!isOpen) return null;
 
+  async function reload() {
+    setBusy(true);
+    setFailed(false);
+    setMessage(null);
+    await Promise.all([loadOrders(), loadProducts()]);
+    setBusy(false);
+  }
   async function loadProducts() {
     try {
       const response = await fetch(PRODUCTS_URL);
+      if (!response.ok) throw new Error();
       setProducts(await response.json());
     } catch {
+      setFailed(true);
       setMessage({ type: 'error', text: 'Impossible de charger les produits' });
     }
   }
@@ -62,6 +75,7 @@ function AdminPanel({ isOpen, onClose, onProductsChanged }) {
       if (!response.ok) throw new Error(data.error);
       setOrders(data);
     } catch (err) {
+      setFailed(true);
       setMessage({
         type: 'error',
         text: err.message || 'Impossible de charger les commandes',
@@ -220,7 +234,10 @@ function AdminPanel({ isOpen, onClose, onProductsChanged }) {
     });
   }
 
-  const revenue = orders.reduce((sum, order) => sum + Number(order.total), 0);
+  const filtered = preparing
+    ? orders.filter((o) => o.shipping_status === 'preparing')
+    : orders;
+  const revenue = filtered.reduce((sum, order) => sum + Number(order.total), 0);
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -237,6 +254,12 @@ function AdminPanel({ isOpen, onClose, onProductsChanged }) {
 
         <div className="admin-tabs">
           <button
+            className={tab === 'stats' ? 'active' : ''}
+            onClick={() => setTab('stats')}
+          >
+            Tableau de bord
+          </button>
+          <button
             className={tab === 'products' ? 'active' : ''}
             onClick={() => setTab('products')}
           >
@@ -244,7 +267,10 @@ function AdminPanel({ isOpen, onClose, onProductsChanged }) {
           </button>
           <button
             className={tab === 'orders' ? 'active' : ''}
-            onClick={() => setTab('orders')}
+            onClick={() => {
+              setPreparing(false);
+              setTab('orders');
+            }}
           >
             Commandes ({orders.length})
           </button>
@@ -260,6 +286,23 @@ function AdminPanel({ isOpen, onClose, onProductsChanged }) {
           </p>
         )}
 
+        {tab === 'stats' &&
+          (busy ? (
+            <p>Chargement…</p>
+          ) : failed ? (
+            <button onClick={reload}>Réessayer</button>
+          ) : (
+            <Dashboard
+              orders={orders}
+              products={products}
+              refresh={reload}
+              openOrders={() => {
+                setPreparing(true);
+                setTab('orders');
+                document.querySelector('.admin-panel')?.scrollTo(0, 0);
+              }}
+            />
+          ))}
         {tab === 'products' && (
           <>
             <form className="admin-form" onSubmit={handleSubmit}>
@@ -508,18 +551,26 @@ function AdminPanel({ isOpen, onClose, onProductsChanged }) {
 
         {tab === 'orders' && (
           <>
+            <label>
+              <input
+                type="checkbox"
+                checked={preparing}
+                onChange={(e) => setPreparing(e.target.checked)}
+              />{' '}
+              En préparation uniquement
+            </label>
             <p className="admin-summary">
-              {orders.length} commande{orders.length !== 1 ? 's' : ''} payée
-              {orders.length !== 1 ? 's' : ''}
-              {' · '}Revenus : <strong>{revenue.toFixed(2)} $</strong>
+              {filtered.length} commande{filtered.length !== 1 ? 's' : ''} payée
+              {filtered.length !== 1 ? 's' : ''}
+              {' · '}Total payé <strong>{revenue.toFixed(2)} $</strong>
             </p>
 
-            {orders.length === 0 && (
+            {filtered.length === 0 && (
               <p className="cart-empty">Aucune commande pour l'instant.</p>
             )}
 
             <div className="orders-list">
-              {orders.map((order) => (
+              {filtered.map((order) => (
                 <div key={order.id} className="order-card">
                   <div className="order-head">
                     <strong>Commande #{order.id}</strong>
