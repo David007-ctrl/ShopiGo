@@ -1,3 +1,4 @@
+import { createGuard } from '../middleware/authGuard.js';
 import express from 'express';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
@@ -6,25 +7,26 @@ import authenticateToken from '../middleware/auth.js';
 
 const router = express.Router();
 
+router.use((req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
+
 const SALT_ROUNDS = 10; // Plus c'est haut, plus c'est sécuritaire mais lent (10 est un bon standard)
 
 // POST /api/auth/register - Créer un compte
-router.post('/register', async (req, res) => {
+router.post('/register', createGuard(true), async (req, res) => {
   try {
     const { email, password, name } = req.body;
 
-    if (!email || !password || !name) {
-      return res.status(400).json({ error: 'Email, mot de passe et nom sont obligatoires' });
-    }
-
-    if (password.length < 6) {
-      return res.status(400).json({ error: 'Le mot de passe doit avoir au moins 6 caractères' });
-    }
-
     // Vérifier si l'email existe déjà
-    const existing = await pool.query('SELECT id FROM users WHERE email = $1', [email]);
+    const existing = await pool.query('SELECT id FROM users WHERE email = $1', [
+      email,
+    ]);
     if (existing.rows.length > 0) {
-      return res.status(409).json({ error: 'Un compte existe déjà avec cet email' });
+      return res
+        .status(409)
+        .json({ error: 'Un compte existe déjà avec cet email' });
     }
 
     // JAMAIS stocker le mot de passe en clair — on le hache avec bcrypt
@@ -33,7 +35,7 @@ router.post('/register', async (req, res) => {
     const result = await pool.query(
       `INSERT INTO users (email, password_hash, name) 
        VALUES ($1, $2, $3) RETURNING id, email, name, role, created_at`,
-      [email, passwordHash, name]
+      [email, passwordHash, name],
     );
 
     const user = result.rows[0];
@@ -42,18 +44,22 @@ router.post('/register', async (req, res) => {
     const token = jwt.sign(
       { userId: user.id, email: user.email },
       process.env.JWT_SECRET,
-      { expiresIn: '7d' } // Le token expire après 7 jours
+      { expiresIn: '7d' }, // Le token expire après 7 jours
     );
 
     res.status(201).json({ user, token });
   } catch (err) {
-    console.error(err);
+    if (err.code === '23505')
+      return res
+        .status(409)
+        .json({ error: 'Un compte existe déjà avec cet email' });
+    console.error('Erreur authentification', err.code || err.name);
     res.status(500).json({ error: 'Erreur serveur' });
   }
 });
 
 // POST /api/auth/login - Se connecter
-router.post('/login', async (req, res) => {
+router.post('/login', createGuard(false), async (req, res) => {
   try {
     const { email, password } = req.body;
 
@@ -61,7 +67,9 @@ router.post('/login', async (req, res) => {
       return res.status(400).json({ error: 'Email et mot de passe requis' });
     }
 
-    const result = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
+    const result = await pool.query('SELECT * FROM users WHERE email = $1', [
+      email,
+    ]);
 
     if (result.rows.length === 0) {
       // Message volontairement vague — ne pas dire "email inexistant" (facilite les attaques)
@@ -80,16 +88,21 @@ router.post('/login', async (req, res) => {
     const token = jwt.sign(
       { userId: user.id, email: user.email },
       process.env.JWT_SECRET,
-      { expiresIn: '7d' }
+      { expiresIn: '7d' },
     );
 
     // On ne renvoie jamais le password_hash au frontend
     res.json({
-      user: { id: user.id, email: user.email, name: user.name, role: user.role },
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+      },
       token,
     });
   } catch (err) {
-    console.error(err);
+    console.error('Erreur authentification', err.code || err.name);
     res.status(500).json({ error: 'Erreur serveur' });
   }
 });
@@ -100,7 +113,7 @@ router.get('/me', authenticateToken, async (req, res) => {
     // req.user est ajouté par le middleware authenticateToken (voir middleware/auth.js)
     const result = await pool.query(
       'SELECT id, email, name, role, created_at FROM users WHERE id = $1',
-      [req.user.userId]
+      [req.user.userId],
     );
 
     if (result.rows.length === 0) {
@@ -109,7 +122,7 @@ router.get('/me', authenticateToken, async (req, res) => {
 
     res.json(result.rows[0]);
   } catch (err) {
-    console.error(err);
+    console.error('Erreur authentification', err.code || err.name);
     res.status(500).json({ error: 'Erreur serveur' });
   }
 });

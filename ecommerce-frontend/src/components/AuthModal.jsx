@@ -61,6 +61,8 @@ function AuthModal({ isOpen, onClose }) {
               <label>Nom</label>
               <input
                 type="text"
+                autoComplete="name"
+                maxLength={255}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
@@ -72,6 +74,8 @@ function AuthModal({ isOpen, onClose }) {
             <label>Email</label>
             <input
               type="email"
+              autoComplete="email"
+              maxLength={255}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -85,11 +89,24 @@ function AuthModal({ isOpen, onClose }) {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              minLength={6}
+              autoComplete={
+                mode === 'register' ? 'new-password' : 'current-password'
+              }
+              minLength={mode === 'register' ? 12 : 6}
             />
           </div>
 
-          {error && <p className="auth-error">{error}</p>}
+          {mode === 'register' && (
+            <small>
+              Mot de passe de 12 caractères minimum, 72 octets maximum. Certains
+              caractères accentués et émojis occupent plusieurs octets.
+            </small>
+          )}
+          {error && (
+            <p role="alert" className="auth-error">
+              {error}
+            </p>
+          )}
 
           <button type="submit" className="submit-btn" disabled={submitting}>
             {submitting
