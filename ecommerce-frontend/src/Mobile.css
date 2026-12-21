@@ -215,3 +215,54 @@
     gap: 3px;
   }
 }
+
+/* ShopiGo 6.3 — Catalogue sur grand écran */
+@media (min-width: 1200px) {
+  #haut .wrap {
+    width: calc(100% - 2 * clamp(20px, 1.25vw, 40px));
+    max-width: none;
+  }
+  #haut .detail {
+    max-width: none;
+  }
+  .sheet .photo {
+    max-height: 490px;
+  }
+  .sheet {
+    align-items: center;
+    padding: clamp(30px, 3vw, 64px);
+  }
+  .detail .card .photo, .results .card .photo {
+    max-height: 270px;
+  }
+  .detail .rvPanel p, .details p {
+    max-width: 85ch;
+  }
+}
+@media (min-width: 1440px) {
+  #produits {
+    grid-template-columns: clamp(220px, 13vw, 310px) minmax(0, 1fr);
+    gap: clamp(18px, 1.2vw, 32px);
+  }
+  .results .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: clamp(16px, 1vw, 28px);
+  }
+  .slides .feature {
+    padding-inline: 5% 11%;
+  }
+  .slides .feature::before, .slides .feature::after {
+    right: calc(11% + 115px);
+    transform: translateX(50%);
+  }
+}
+@media (min-width: 2150px) {
+  .results .grid:has(> .card:nth-child(5)) {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+@media (min-width: 2550px) {
+  .results .grid:has(> .card:nth-child(6)) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
