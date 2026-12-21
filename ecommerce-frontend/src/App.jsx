@@ -1,7 +1,7 @@
-import {ReviewProvider} from './components/Reviews';
+import { ReviewProvider } from './components/Reviews';
 import useFavorites from './useFavorites';
 import Icon from './components/Icon';
-import { useState, useEffect, useRef } from 'react';
+import { Component, lazy, Suspense, useState, useEffect, useRef } from 'react';
 import ProductCard, {
   ProductImage,
   Heart,
@@ -9,13 +9,45 @@ import ProductCard, {
 } from './components/ProductCard';
 import Cart from './components/Cart';
 import AuthModal from './components/AuthModal';
-import OrdersModal from './components/OrdersModal';
-import AdminPanel from './components/AdminPanel';
 import { useCart } from './context/CartContext';
 import { useAuth } from './context/AuthContext';
 import { API_ORIGIN } from './config';
 import './App.css';
 import './Catalogue.css';
+
+import './Mobile.css';
+
+const AdminPanel = lazy(() => import('./components/AdminPanel'));
+const OrdersModal = lazy(() => import('./components/OrdersModal'));
+
+class PanelLoader extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    const message = (error) =>
+      this.props.hidden ? null : (
+        <div className="modal-overlay">
+          <div className="modal-panel" role="status">
+            <p>
+              {error
+                ? 'Impossible d’ouvrir cette section. Recharge la page pour réessayer.'
+                : 'Chargement…'}
+            </p>
+            <button className="primary" onClick={this.props.close}>
+              Fermer
+            </button>
+          </div>
+        </div>
+      );
+    return this.state.failed ? (
+      message(true)
+    ) : (
+      <Suspense fallback={message(false)}>{this.props.children}</Suspense>
+    );
+  }
+}
 
 const API_URL = `${API_ORIGIN}/api/products`;
 const CONFIRM_URL = `${API_ORIGIN}/api/checkout/confirm`;
@@ -27,6 +59,7 @@ function App() {
   const [cartOpen, setCartOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
+  const [adminLoaded, setAdminLoaded] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [banner, setBanner] = useState(null); // { type: 'success' | 'error' | 'info', text }
   const [search, setSearch] = useState('');
@@ -286,7 +319,14 @@ function App() {
               >
                 <strong>{user.name}</strong>
                 {user.role === 'admin' && (
-                  <button onClick={() => setAdminOpen(true)}>Admin</button>
+                  <button
+                    onClick={() => {
+                      setAdminLoaded(true);
+                      setAdminOpen(true);
+                    }}
+                  >
+                    Admin
+                  </button>
                 )}
                 <button onClick={() => setOrdersOpen(true)}>
                   Mes commandes
@@ -388,13 +428,19 @@ function App() {
           onRequireLogin={() => setAuthOpen(true)}
         />
         <AuthModal isOpen={authOpen} onClose={() => setAuthOpen(false)} />
-        <OrdersModal isOpen={ordersOpen} onClose={() => setOrdersOpen(false)} />
-        {user?.role === 'admin' && (
-          <AdminPanel
-            isOpen={adminOpen}
-            onClose={() => setAdminOpen(false)}
-            onProductsChanged={fetchProducts}
-          />
+        {ordersOpen && (
+          <PanelLoader close={() => setOrdersOpen(false)}>
+            <OrdersModal isOpen onClose={() => setOrdersOpen(false)} />
+          </PanelLoader>
+        )}
+        {adminLoaded && user?.role === 'admin' && (
+          <PanelLoader hidden={!adminOpen} close={() => setAdminOpen(false)}>
+            <AdminPanel
+              isOpen={adminOpen}
+              onClose={() => setAdminOpen(false)}
+              onProductsChanged={fetchProducts}
+            />
+          </PanelLoader>
         )}
 
         {detailId ? (
@@ -406,7 +452,7 @@ function App() {
             </p>
           ) : selected ? (
             <Detail
-              onLogin={()=>setAuthOpen(true)}
+              onLogin={() => setAuthOpen(true)}
               key={selected.id}
               product={selected}
               group={group}
@@ -621,8 +667,12 @@ function App() {
     </div>
   );
 }
-export default function Shop(){
-  return <ReviewProvider><App /></ReviewProvider>;
+export default function Shop() {
+  return (
+    <ReviewProvider>
+      <App />
+    </ReviewProvider>
+  );
 }
 
 function Discovery({ slides, browse, blocked }) {
@@ -712,7 +762,11 @@ function Discovery({ slides, browse, blocked }) {
               </div>
             </div>
             <div className="spot">
-              <ProductImage product={product} />
+              <ProductImage
+                product={product}
+                priority={i === active}
+                sizes="(max-width: 720px) 28vw, 300px"
+              />
             </div>
           </div>
         ))}

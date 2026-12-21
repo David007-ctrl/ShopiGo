@@ -62,17 +62,60 @@ export default function ProductCard({ product, saved }) {
   );
 }
 
-export function ProductImage({ product }) {
+// Seules les images Cloudinary publiques et versionnées de ShopiGo sont adaptées.
+function AdaptiveImage({ url, priority = false, sizes, ...props }) {
+  const [fallback, setFallback] = useState(false);
+  const original = imageSrc(url);
+  const eligible =
+    /^https:\/\/res\.cloudinary\.com\/[\w-]+\/image\/upload\/v\d+\/shopigo\/[^?#]+$/i.test(
+      original,
+    );
+  const srcSet =
+    eligible && !fallback
+      ? [120, 240, 400, 640, 900, 1280]
+          .map(
+            (w) =>
+              original.replace(
+                '/upload/',
+                '/upload/f_auto,q_auto,c_limit,w_' + w + '/',
+              ) +
+              ' ' +
+              w +
+              'w',
+          )
+          .join(', ')
+      : undefined;
+  return (
+    <img
+      {...props}
+      sizes={srcSet ? sizes : undefined}
+      srcSet={srcSet}
+      src={original}
+      loading={priority ? 'eager' : 'lazy'}
+      fetchPriority={priority ? 'high' : 'auto'}
+      decoding="async"
+      onError={(e) => (srcSet ? setFallback(true) : props.onError?.(e))}
+    />
+  );
+}
+
+export function ProductImage({
+  product,
+  priority,
+  sizes = '(max-width:590px) 34vw, (max-width:920px) 44vw, 360px',
+}) {
   const { name, image_url } = product;
   const [failed, setFailed] = useState(null);
   const example = examples.indexOf(name);
   return (
     <>
       {image_url && failed !== image_url ? (
-        <img
-          src={imageSrc(image_url)}
+        <AdaptiveImage
+          key={image_url}
+          url={image_url}
+          sizes={sizes}
+          priority={priority}
           alt={name}
-          loading="lazy"
           onError={() => setFailed(image_url)}
         />
       ) : !image_url && example >= 0 ? (
@@ -174,6 +217,8 @@ export function Detail({
         <div>
           <div className="photo">
             <ProductImage
+              priority
+              sizes="(max-width:740px) 90vw, 48vw"
               product={{ ...product, image_url: photos[image] || photos[0] }}
             />
           </div>
@@ -186,7 +231,7 @@ export function Detail({
                   aria-pressed={i === image}
                   onClick={() => setImage(i)}
                 >
-                  <img src={imageSrc(url)} alt="" />
+                  <AdaptiveImage url={url} sizes="64px" alt="" />
                 </button>
               ))}
             </div>

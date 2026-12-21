@@ -91,6 +91,17 @@ function Panel({ id, onLogin }) {
         });
         if (!response.ok) throw new Error();
         const result = await response.json();
+        if (
+          !Array.isArray(result?.items) ||
+          !result.items.every(
+            (row) =>
+              Number.isInteger(row?.rating) &&
+              row.rating >= 1 &&
+              row.rating <= 5 &&
+              typeof row.comment === 'string',
+          )
+        )
+          throw new Error('Avis invalides');
         if (active) setData(result);
       } catch {
         if (active)

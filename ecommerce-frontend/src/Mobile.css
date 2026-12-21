@@ -1,0 +1,217 @@
+/* Catalogue et navigation tactile */
+.departments {
+  scroll-snap-type: x proximity;
+}
+.departments button {
+  scroll-snap-align: start;
+}
+.departments button:last-child {
+  scroll-snap-align: end;
+}
+#haut :focus-visible {
+  outline: 3px solid #09785b;
+  outline-offset: 2px;
+}
+#haut header :focus-visible {
+  outline-color: #75e6bb;
+  outline-offset: -3px;
+}
+#haut .search input:focus-visible {
+  outline-color: #09785b;
+}
+#haut .rotation button:focus-visible {
+  outline-offset: -3px;
+}
+.details,
+.details h1,
+.feature > div,
+.card > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 740px) {
+  .top .account summary,
+  .top .login,
+  .top .favMenu,
+  .top .bag,
+  .top .search button,
+  .departments button,
+  .account button,
+  .buy button,
+  .stepper button,
+  .actions .purchase,
+  .modal-panel .close-btn,
+  .cart-panel .close-btn {
+    min-height: 44px;
+  }
+  .top .login,
+  .top .account summary,
+  .top .bag,
+  .top .favMenu {
+    min-width: 40px;
+    justify-content: center;
+  }
+  .top .search input,
+  .top .search button {
+    height: 44px;
+  }
+  .top {
+    gap: 4px 8px;
+  }
+  .account div {
+    right: -88px;
+  }
+  .account button {
+    width: 100%;
+    text-align: left;
+  }
+  #produits {
+    scroll-margin-top: 164px;
+  }
+  .details .purchase {
+    flex: 1 1 205px;
+    min-height: 48px;
+  }
+  .actions .stepper button {
+    min-width: 42px;
+  }
+  .rvPanel fieldset button {
+    min-height: 44px;
+  }
+  .rvPanel textarea,
+  .modal-panel input,
+  .cart-panel input {
+    font-size: 16px;
+  }
+  .cart-panel,
+  .modal-panel {
+    overscroll-behavior: contain;
+  }
+  .tools label,
+  .filterHeading button {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .card .primary {
+    min-height: 44px;
+  }
+  .featurePrice button {
+    min-height: 40px;
+  }
+  .feature .spot {
+    flex-shrink: 0;
+  }
+}
+@media (max-width: 590px) {
+  .card {
+    grid-template-columns: 36% minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr auto;
+    gap: 5px 12px;
+    align-items: start;
+    padding: 12px;
+  }
+  .card .photo {
+    grid-column: 1;
+    grid-row: 1/4;
+    min-height: 132px;
+    background: #f6f9f8;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .card .photo img {
+    height: calc(100% - 40px);
+    top: 40px;
+  }
+  .card .photo small {
+    top: 6px;
+    left: 2px;
+  }
+  .card .favorite {
+    width: 40px;
+    height: 40px;
+    top: 11px;
+    left: calc(36% - 36px);
+    right: auto;
+  }
+  .card h3 {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: end;
+    padding-top: 5px;
+  }
+  .card .rvRating {
+    grid-column: 2;
+    grid-row: 2;
+    margin: 0;
+    font-size: 13px;
+  }
+  .card p {
+    grid-column: 2;
+    grid-row: 3;
+    align-self: start;
+    -webkit-line-clamp: 3;
+  }
+  .card .buy {
+    grid-row: 4;
+    grid-column: 1/-1;
+    margin: 6px 0 0;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .card .buy .pricing {
+    flex: 1 1 105px;
+    gap: 4px 7px;
+  }
+  .card .buy button {
+    flex: 1 1 150px;
+    padding: 10px 6px;
+    font-size: 13px;
+  }
+  .card .pricing small {
+    font-size: 11px;
+    padding: 3px 6px;
+  }
+  .details .favorite {
+    width: 44px;
+    height: 44px;
+  }
+  .sheet .photo {
+    padding: 0;
+  }
+  .card .example {
+    max-width: 105px;
+  }
+}
+@media (max-width: 370px) {
+  .top {
+    column-gap: 3px;
+  }
+  .top .brand {
+    font-size: 20px;
+    gap: 3px;
+  }
+  .brand img {
+    width: 27px;
+  }
+  .card .photo small {
+    font-size: 9px;
+  }
+  .card .buy .pricing {
+    flex: 1 0 100%;
+  }
+  .card .buy strong {
+    font-size: 21px;
+  }
+}
+@media (max-width: 340px) {
+  .card .photo small {
+    max-width: 48px;
+  }
+  .top .bag {
+    gap: 3px;
+  }
+}
